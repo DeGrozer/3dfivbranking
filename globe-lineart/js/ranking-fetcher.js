@@ -103,30 +103,30 @@ const RankingFetcher = (function() {
 	 * @returns {Promise<Array>} Array of ranking objects
 	 */
 	async function fetchCurrentRankings(gender, options = {}) {
+		const requestedCount = Number.isFinite(Number(options.count)) ? Number(options.count) : 200;
+		const cacheKey = requestedCount === 200 ? gender : `${gender}-${requestedCount}`;
 		// Use cache if fresh (within 1 hour)
-		const cacheTime = rankingsCache.lastFetch[gender];
+		const cacheTime = rankingsCache.lastFetch[cacheKey];
 		const now = Date.now();
 		const cacheMaxAge = Number.isFinite(Number(options.maxAgeMs)) ? Number(options.maxAgeMs) : 3600000;
-		if (!options.force && rankingsCache[gender] && cacheTime && (now - cacheTime) < cacheMaxAge) {
-			return rankingsCache[gender];
+		if (!options.force && rankingsCache[cacheKey] && cacheTime && (now - cacheTime) < cacheMaxAge) {
+			return rankingsCache[cacheKey];
 		}
 		if (!options.force) {
-			const stored = readStoredRankings(gender, cacheMaxAge);
+			const stored = readStoredRankings(cacheKey, cacheMaxAge);
 			if (stored) {
-				rankingsCache[gender] = stored.rankings;
-				rankingsCache.lastFetch[gender] = stored.timestamp;
+				rankingsCache[cacheKey] = stored.rankings;
+				rankingsCache.lastFetch[cacheKey] = stored.timestamp;
 				return stored.rankings;
 			}
 		}
-		if (rankingRequests[gender]) return rankingRequests[gender];
+		if (rankingRequests[cacheKey]) return rankingRequests[cacheKey];
 		
-		rankingRequests[gender] = (async () => {
+		rankingRequests[cacheKey] = (async () => {
 		try {
 			const genderCode = gender === 'women' ? 0 : 1;
 			
-			// The API supports a single 200-team response, avoiding four parallel
-			// connections and repeated server overhead during ranking-dependent work.
-			const apiUrl = `${FIVB_API_BASE}/${genderCode}/0/200`;
+			const apiUrl = `${FIVB_API_BASE}/${genderCode}/0/${requestedCount}`;
 			const response = await fetch(apiUrl);
 			if (!response.ok) {
 				throw new Error(`HTTP ${response.status} while loading rankings`);
@@ -179,9 +179,9 @@ const RankingFetcher = (function() {
 				.filter(Boolean);
 			
 			// Cache the results
-			rankingsCache[gender] = rankings;
-			rankingsCache.lastFetch[gender] = now;
-			writeStoredRankings(gender, now, rankings);
+			rankingsCache[cacheKey] = rankings;
+			rankingsCache.lastFetch[cacheKey] = now;
+			writeStoredRankings(cacheKey, now, rankings);
 			return rankings;
 			
 		} catch (error) {
@@ -190,9 +190,9 @@ const RankingFetcher = (function() {
 		}
 		})();
 		try {
-			return await rankingRequests[gender];
+			return await rankingRequests[cacheKey];
 		} finally {
-			rankingRequests[gender] = null;
+			rankingRequests[cacheKey] = null;
 		}
 	}
 	
@@ -356,8 +356,8 @@ const RankingFetcher = (function() {
 	 * @param {string} gender - 'men' or 'women'
 	 * @returns {Promise<Array>} All rankings with basic info
 	 */
-	async function getAllRankings(gender) {
-		const rankings = await fetchCurrentRankings(gender);
+	async function getAllRankings(gender, options = {}) {
+		const rankings = await fetchCurrentRankings(gender, options);
 			return rankings.map(r => ({
 				rank: r.rank,
 				teamName: r.federationName,

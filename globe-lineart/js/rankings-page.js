@@ -238,7 +238,7 @@
 		try {
 			void updateAsOfDate();
 			const [rankings, tournamentFilter] = await Promise.all([
-				RankingFetcher.getAllRankings(currentGender),
+				RankingFetcher.getAllRankings(currentGender, { count: 50 }),
 				getTournamentFilterSet()
 			]);
 
