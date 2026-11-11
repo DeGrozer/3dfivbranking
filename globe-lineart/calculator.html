@@ -3,7 +3,7 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>FIVB Ranking Calculator</title>
+	<title>FIVB World Ranking Projection Calculator</title>
 	<link rel="icon" href="https://fonts.gstatic.com/s/e/notoemoji/latest/1f3d0/emoji.svg" type="image/svg+xml">
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,11 +14,8 @@
 <body>
 	<main class="calc-shell">
 		<header class="calc-header">
-			<div>
-				<p class="eyebrow">Volleyball World Ranking</p>
-				<h1>VS Ranking Calculator from FIVB</h1>
-				<p class="under-construction" role="status">Under construction</p>
-				<p id="calcMeta" class="meta-line"></p>
+			<div class="brand-block">
+				<h1>FIVB World Ranking Projection Calculator</h1>
 			</div>
 			<div class="header-actions">
 				<a id="toRankings" class="header-link" href="rankings.html">
@@ -35,7 +32,12 @@
 		<section class="calc-layout">
 			<div class="left-stack">
 				<section class="controls-card">
-					<h2 class="section-title">Select The Tournament</h2>
+					<div class="section-heading">
+						<div>
+							<h2 class="section-title">Build a match projection</h2>
+						</div>
+						<div class="formula-chip hidden"><i class="fa-solid fa-calculator" aria-hidden="true"></i> (SSV − EMR) × MWF ÷ 8</div>
+					</div>
 					<div class="control-row control-row-top">
 						<label>
 							<span>Gender</span>
@@ -49,10 +51,12 @@
 							<select id="tournamentSelect">
 								<option value="vnl">VNL</option>
 								<option value="olympics">Olympics</option>
-								<option value="worldcup">World Championship/Cup</option>
+								<option value="world-championship">World Championship</option>
+								<option value="world-cup-oqt">World Cup / Olympic Qualification</option>
 								<option value="continental">Continental Championship</option>
-								<option value="annual-continental">Annual Continental Event</option>
-								<option value="annual-zonal">Annual Zonal Event</option>
+								<option value="challenger-cup">Challenger Cup</option>
+								<option value="continental-qualification">Continental Championship Qualification</option>
+								<option value="annual-continental">Other annual continental event</option>
 								<option value="custom">Custom K</option>
 							</select>
 						</label>
@@ -64,28 +68,33 @@
 				</section>
 
 				<section class="scenario-grid">
-					<div class="match-labels">
-						<span>First Team</span>
-						<span>Second Team</span>
-						<span>Score</span>
-						<span></span>
+					<div class="section-heading scenario-heading">
+						<div>
+							<h2 class="section-title">Match scenarios</h2>
+						</div>
+						<button id="methodInfoBtn" class="method-info-btn" type="button"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> How this competition is scored</button>
 					</div>
+					<div class="scenario-column-label">Who plays</div>
 					<div class="control-row vs-row">
 						<label>
+							<span>Team A</span>
 							<select id="teamASelect"></select>
 						</label>
 						<label>
+							<span>Team B</span>
 							<select id="teamBSelect"></select>
 						</label>
 						<label>
+							<span>Set score</span>
 							<select id="outcomeSelect"></select>
 						</label>
 						<div class="match-actions">
-							<button id="addMatchBtn" class="tiny-btn" type="button">Add Matchup</button>
+							<button id="addMatchBtn" class="tiny-btn" type="button"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add match</button>
 						</div>
 						<button id="calculateBtn" class="calculate-btn hidden" type="button">Calculate</button>
 					</div>
 
+					<div class="scenario-column-label match-list-label">Selected matches</div>
 					<div id="extraMatches" class="extra-matches" aria-live="polite"></div>
 
 					<div id="cardsRow" class="cards-row">
@@ -94,7 +103,7 @@
 							<div id="teamAResultStage" class="stage-card result-stage"></div>
 						</article>
 						<div class="vs-column">
-							<div class="vs-badge">VS</div>
+							<div class="vs-badge" aria-hidden="true"><span>VS</span></div>
 							<p id="selectedOutcomeLabel" class="vs-outcome"></p>
 						</div>
 						<article class="team-panel">
@@ -103,25 +112,80 @@
 						</article>
 					</div>
 
-					<div id="extraMatchCards" class="extra-match-cards hidden" aria-live="polite"></div>
+					<section id="projectionResults" class="projection-results hidden" aria-labelledby="projectionResultsTitle">
+						<h3 id="projectionResultsTitle" class="scenario-column-label result-column-label">Projected result</h3>
+						<div id="extraMatchCards" class="extra-match-cards" aria-live="polite"></div>
+					</section>
 				</section>
 
-				<p id="resultDisclaimer" class="result-disclaimer">Projection uses the current FIVB formula and a live points snapshot. Final official updates may differ slightly due to data timing.</p>
 			</div>
 
-			<aside id="rankingStage" class="stage-card ranking-stage"></aside>
+			<aside id="rankingStage" class="stage-card ranking-stage">
+				<div class="ranking-empty">
+					<div class="ranking-empty-icon"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i></div>
+					<h2>Live ranking board</h2>
+					<p>Loading the latest teams and ranking scores…</p>
+				</div>
+			</aside>
 		</section>
 
 		<div id="howHelp" class="how-help" aria-live="polite">
 			<button id="howHelpBtn" class="how-help-btn" type="button" aria-label="How this works">?</button>
 			<div id="howHelpPopover" class="how-help-popover" role="note" aria-hidden="true">
 				<h4>How this works</h4>
-				<p>Pick two countries, choose a competition weight, then choose a match result.</p>
-				<p>The calculator uses live FIVB points and estimates point transfer for each scoreline.</p>
+				<p>Select two countries, choose the competition and set score, then add the match.</p>
+				<p>Points use the published formula: Match Weight Factor × (actual score value − expected match result) ÷ 8.</p>
 				<p>Updated ranking is re-sorted using all countries from the current ranking list.</p>
+				<p><strong>(SSV − EMR) × MWF ÷ 8</strong><br>SSV is the score value, EMR is the expected match result, and MWF is the competition weight.</p>
 			</div>
 		</div>
 	</main>
+
+	<div id="calculatorTutorial" class="calculator-tutorial" aria-hidden="true">
+		<div class="tutorial-backdrop"></div>
+		<section class="tutorial-dialog" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle">
+			<p id="tutorialStep" class="tutorial-step">Step 1 of 4</p>
+			<h2 id="tutorialTitle">Build a projection</h2>
+			<p id="tutorialText">Choose the gender and competition to load the relevant ranking data.</p>
+			<div class="tutorial-actions">
+				<button id="tutorialSkip" class="tutorial-skip" type="button">Skip tutorial</button>
+				<div class="tutorial-nav">
+					<button id="tutorialBack" class="tutorial-secondary" type="button">Back</button>
+					<button id="tutorialNext" class="tutorial-primary" type="button">Next</button>
+				</div>
+			</div>
+		</section>
+	</div>
+
+	<div id="methodModal" class="method-modal" aria-hidden="true">
+		<div class="method-modal-backdrop" data-close-method></div>
+		<section class="method-dialog" role="dialog" aria-modal="true" aria-labelledby="methodModalTitle">
+			<button id="closeMethodBtn" class="method-close" type="button" aria-label="Close competition method"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+			<p class="modal-label">Competition method</p>
+			<h2 id="methodModalTitle">Olympic Games</h2>
+			<p id="methodModalIntro" class="method-intro"></p>
+			<div class="method-grid">
+				<div><span>Match weight factor</span><strong id="methodWeight">50</strong></div>
+				<div><span>Score values</span><strong>+2 to −2</strong></div>
+				<div><span>Expected result</span><strong>6 scoreline probabilities</strong></div>
+			</div>
+			<div class="method-rules">
+				<p><strong>Applied here</strong><span>Current ranking scores, the selected set score and this competition’s match weight factor.</span></p>
+				<p><strong>Projected ordering</strong><span>Points are sorted highest first. Equal points use team name as a deterministic display fallback.</span></p>
+			</div>
+			<p class="method-note">This simulator models ranking-point movement only. It does not calculate Olympic qualification, pool seeding or tournament tie-breaks.</p>
+		</section>
+	</div>
+
+	<div id="projectedTableModal" class="method-modal" aria-hidden="true">
+		<div class="method-modal-backdrop" data-close-projected-table></div>
+		<section class="method-dialog projected-table-dialog" role="dialog" aria-modal="true" aria-labelledby="projectedTableTitle">
+			<button id="closeProjectedTableBtn" class="method-close" type="button" aria-label="Close projected ranking table"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+			<p class="modal-label">Scenario results</p>
+			<h2 id="projectedTableTitle">Full projected table</h2>
+			<div id="projectedTableContent" class="projected-table-content"></div>
+		</section>
+	</div>
 
 	<script src="js/ranking-fetcher.js"></script>
 	<script src="js/ranking-calculator.js"></script>

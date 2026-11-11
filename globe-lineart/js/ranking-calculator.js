@@ -12,10 +12,12 @@
 	const TOURNAMENT_WEIGHTS = {
 		vnl: 40,
 		olympics: 50,
-		worldcup: 50,
-		continental: 40,
-		'annual-continental': 30,
-		'annual-zonal': 20
+		'world-championship': 45,
+		'world-cup-oqt': 35,
+		continental: 35,
+		'challenger-cup': 20,
+		'continental-qualification': 17.5,
+		'annual-continental': 10
 	};
 
 	const state = {
@@ -28,11 +30,12 @@
 		extraMatchesCount: 0,
 		hasCalculated: false,
 		teamAName: '',
-		teamBName: ''
+		teamBName: '',
+		projectedStandings: null,
+		matchStats: new Map()
 	};
 
 	const els = {
-		meta: document.getElementById('calcMeta'),
 		gender: document.getElementById('genderSelect'),
 		tournament: document.getElementById('tournamentSelect'),
 		customKWrap: document.getElementById('customKWrap'),
@@ -50,10 +53,28 @@
 		cardsRow: document.getElementById('cardsRow'),
 		resultDisclaimer: document.getElementById('resultDisclaimer'),
 		extraMatchCards: document.getElementById('extraMatchCards'),
+		projectionResults: document.getElementById('projectionResults'),
 		extraMatches: document.getElementById('extraMatches'),
 		addMatchBtn: document.getElementById('addMatchBtn'),
 		howHelp: document.getElementById('howHelp'),
 		howHelpBtn: document.getElementById('howHelpBtn'),
+		calculatorTutorial: document.getElementById('calculatorTutorial'),
+		tutorialStep: document.getElementById('tutorialStep'),
+		tutorialTitle: document.getElementById('tutorialTitle'),
+		tutorialText: document.getElementById('tutorialText'),
+		tutorialBack: document.getElementById('tutorialBack'),
+		tutorialNext: document.getElementById('tutorialNext'),
+		tutorialSkip: document.getElementById('tutorialSkip'),
+		methodInfoBtn: document.getElementById('methodInfoBtn'),
+		methodModal: document.getElementById('methodModal'),
+		closeMethodBtn: document.getElementById('closeMethodBtn'),
+		methodModalTitle: document.getElementById('methodModalTitle'),
+		methodModalIntro: document.getElementById('methodModalIntro'),
+		methodWeight: document.getElementById('methodWeight'),
+		projectedTableModal: document.getElementById('projectedTableModal'),
+		closeProjectedTableBtn: document.getElementById('closeProjectedTableBtn'),
+		projectedTableTitle: document.getElementById('projectedTableTitle'),
+		projectedTableContent: document.getElementById('projectedTableContent'),
 		toRankings: document.getElementById('toRankings'),
 		toGlobe: document.getElementById('toGlobe')
 	};
@@ -63,13 +84,22 @@
 		els.calculateBtn.classList.add('hidden');
 	}
 
+	if (els.closeProjectedTableBtn) els.closeProjectedTableBtn.addEventListener('click', closeProjectedTableModal);
+	if (els.projectedTableModal) {
+		els.projectedTableModal.addEventListener('click', (event) => {
+			if (event.target.closest('[data-close-projected-table]')) closeProjectedTableModal();
+		});
+	}
+
 	function parseParams() {
 		const params = new URLSearchParams(window.location.search);
 		const gender = params.get('gender');
 		const tournament = params.get('tournament');
 
 		state.gender = gender === 'men' ? 'men' : 'women';
-		if (TOURNAMENT_WEIGHTS[tournament]) {
+		if (tournament === 'worldcup') {
+			state.tournament = 'world-cup-oqt';
+		} else if (TOURNAMENT_WEIGHTS[tournament] || tournament === 'custom') {
 			state.tournament = tournament;
 		} else {
 			state.tournament = 'vnl';
@@ -114,14 +144,14 @@
 
 	function renderExtraMatchCards(matchDetails) {
 		if (!els.extraMatchCards) return;
-		const extras = (Array.isArray(matchDetails) ? matchDetails : []).filter(item => item.order > 1);
-		if (!extras.length) {
+		const details = Array.isArray(matchDetails) ? matchDetails : [];
+		if (!details.length) {
 			els.extraMatchCards.innerHTML = '';
-			els.extraMatchCards.classList.add('hidden');
+			els.projectionResults?.classList.add('hidden');
 			return;
 		}
 
-		const markup = extras.map((detail) => {
+		const markup = details.map((detail) => {
 			const displayMatchNumber = detail.order;
 			const teamA = state.rankings[detail.idxA];
 			const teamB = state.rankings[detail.idxB];
@@ -146,7 +176,8 @@
 								</div>
 							</div>
 							<div class="stage-card result-stage">
-								<p class="result-title">Result</p>
+								<p class="result-title">Projected score change</p>
+								<p class="result-value">#${Number(teamA.rank)} -> #${detail.rankA}</p>
 								<p class="result-delta ${deltaAClass}">● ${deltaAText}</p>
 							</div>
 						</article>
@@ -162,7 +193,8 @@
 								</div>
 							</div>
 							<div class="stage-card result-stage">
-								<p class="result-title">Result</p>
+								<p class="result-title">Projected score change</p>
+								<p class="result-value">#${Number(teamB.rank)} -> #${detail.rankB}</p>
 								<p class="result-delta ${deltaBClass}">● ${deltaBText}</p>
 							</div>
 						</article>
@@ -172,7 +204,7 @@
 		}).join('');
 
 		els.extraMatchCards.innerHTML = markup;
-		els.extraMatchCards.classList.remove('hidden');
+		els.projectionResults?.classList.remove('hidden');
 	}
 
 	function refreshOutcomeSelectLabels(teamAName, teamBName) {
@@ -227,13 +259,6 @@
 		};
 	}
 
-	function computeDelta(rawDelta, didWin) {
-		if (didWin && rawDelta < 0) return 0.01;
-		if (!didWin && rawDelta > 0) return -0.01;
-		if (rawDelta === 0) return didWin ? 0.01 : -0.01;
-		return rawDelta;
-	}
-
 	function getWeight() {
 		if (state.tournament === 'custom') {
 			const custom = Number(els.customKInput.value);
@@ -276,6 +301,12 @@
 
 		return {
 			rankMap,
+			all: list.map((item, i) => ({
+				rank: i + 1,
+				name: item.name,
+				points: item.points,
+				idx: item.idx
+			})),
 			top: list.slice(0, limit).map((item, i) => ({
 				rank: i + 1,
 				name: item.name,
@@ -302,6 +333,12 @@
 
 		return {
 			rankMap,
+			all: list.map((item, i) => ({
+				rank: i + 1,
+				name: item.name,
+				points: item.points,
+				idx: item.idx
+			})),
 			top: list.slice(0, limit).map((item, i) => ({
 				rank: i + 1,
 				name: item.name,
@@ -333,7 +370,106 @@
 	function setMetaLine(weight) {
 		const labelGender = state.gender === 'women' ? 'Women' : 'Men';
 		const tournamentText = els.tournament?.selectedOptions?.[0]?.textContent || 'Tournament';
-		els.meta.textContent = `${labelGender} ranking projection using FIVB current method (${tournamentText}).`;
+		return `${labelGender} ${tournamentText} (${weight})`;
+	}
+
+	function getTournamentMethod() {
+		const methods = {
+			vnl: ['Volleyball Nations League', 'VNL matches use a 40-point match weight factor.', 40],
+			olympics: ['Olympic Games', 'Olympic matches use the highest listed match weight factor.', 50],
+			'world-championship': ['World Championship', 'World Championship matches carry a 45-point match weight factor.', 45],
+			'world-cup-oqt': ['World Cup / Olympic Qualification', 'World Cup and Olympic Qualification matches use a 35-point match weight factor.', 35],
+			continental: ['Continental Championship', 'Continental Championship matches use a 35-point match weight factor.', 35],
+			'challenger-cup': ['Challenger Cup', 'Challenger Cup matches use a 20-point match weight factor.', 20],
+			'continental-qualification': ['Continental Championship Qualification', 'Qualification matches use a 17.5-point match weight factor.', 17.5],
+			'annual-continental': ['Other annual continental event', 'Other recognised annual continental events use a 10-point match weight factor.', 10],
+			custom: ['Custom competition', 'Use a custom match weight factor for an exploratory projection.', getWeight()]
+		};
+		return methods[state.tournament] || methods.vnl;
+	}
+
+	function openMethodModal() {
+		if (!els.methodModal) return;
+		const [title, intro, weight] = getTournamentMethod();
+		els.methodModalTitle.textContent = title;
+		els.methodModalIntro.textContent = intro;
+		els.methodWeight.textContent = Number(weight).toString();
+		els.methodModal.classList.add('is-open');
+		els.methodModal.setAttribute('aria-hidden', 'false');
+		els.closeMethodBtn?.focus();
+	}
+
+	function closeMethodModal() {
+		if (!els.methodModal) return;
+		els.methodModal.classList.remove('is-open');
+		els.methodModal.setAttribute('aria-hidden', 'true');
+	}
+
+	function closeProjectedTableModal() {
+		if (!els.projectedTableModal) return;
+		els.projectedTableModal.classList.remove('is-open');
+		els.projectedTableModal.setAttribute('aria-hidden', 'true');
+	}
+
+	function openProjectedTableModal() {
+		if (!els.projectedTableModal || !els.projectedTableContent || !state.projectedStandings) return;
+		if (els.projectedTableTitle) els.projectedTableTitle.textContent = 'Full projected table';
+		els.projectedTableContent.innerHTML = renderProjectedTable(state.projectedStandings.all);
+		els.projectedTableModal.classList.add('is-open');
+		els.projectedTableModal.setAttribute('aria-hidden', 'false');
+		els.closeProjectedTableBtn?.focus();
+	}
+
+	function openProjectedTeamModal(idx) {
+		const row = (state.projectedStandings?.all || []).find(item => item.idx === idx);
+		const team = state.rankings[idx];
+		if (!row || !team || !els.projectedTableModal || !els.projectedTableContent) return;
+		const currentRank = Number(team.rank || idx + 1);
+		const movement = currentRank - row.rank;
+		const change = Number(row.points) - Number(team.points || 0);
+		const stats = state.matchStats.get(idx) || { wins: 0, losses: 0 };
+		const movementClass = movement > 0 ? 'positive' : (movement < 0 ? 'negative' : 'neutral');
+		const arrow = movement > 0 ? '▲' : (movement < 0 ? '▼' : '—');
+		if (els.projectedTableTitle) els.projectedTableTitle.textContent = `${row.name} projected result`;
+		els.projectedTableContent.innerHTML = `
+			<div class="projected-result-card">
+				<div class="projected-result-team">${flagMarkup(team)}<strong>${escapeHtml(row.name)}</strong></div>
+				<div class="projected-result-grid">
+					<div><span>Current rank</span><strong>#${currentRank}</strong></div>
+					<div><span>Projected rank</span><strong>#${row.rank}</strong></div>
+					<div><span>Projected points</span><strong>${Number(row.points).toFixed(3)}</strong></div>
+					<div><span>Points change</span><strong class="${movementClass}">${change >= 0 ? '+' : ''}${change.toFixed(3)}</strong></div>
+					<div><span>Match record</span><strong>${stats.wins}-${stats.losses}</strong></div>
+					<div><span>Movement</span><strong class="${movementClass}">${arrow} ${Math.abs(movement)}</strong></div>
+				</div>
+			</div>`;
+		els.projectedTableModal.classList.add('is-open');
+		els.projectedTableModal.setAttribute('aria-hidden', 'false');
+		els.closeProjectedTableBtn?.focus();
+	}
+
+	function renderProjectedTable(rows) {
+		const markup = (rows || []).map((row) => {
+			const team = state.rankings[row.idx];
+			const currentRank = Number(team?.rank || row.idx + 1);
+			const stats = state.matchStats.get(row.idx) || { wins: 0, losses: 0 };
+			const movement = currentRank - row.rank;
+			const movementClass = movement > 0 ? 'positive' : (movement < 0 ? 'negative' : 'neutral');
+			const arrow = movement > 0 ? '▲' : (movement < 0 ? '▼' : '—');
+			const movementText = movement === 0 ? '—' : `${arrow} ${Math.abs(movement)}`;
+			return `<tr>
+				<td>${currentRank}</td>
+				<td>${row.rank}</td>
+				<td class="projected-country">${escapeHtml(row.name)}</td>
+				<td>${Number(row.points).toFixed(3)}</td>
+				<td>${stats.wins}-${stats.losses}</td>
+				<td class="${movementClass}">${movementText}</td>
+			</tr>`;
+		}).join('');
+		return `<div class="projected-table-wrap"><table class="ranking-table projected-table">
+			<thead><tr><th>Current</th><th>Projected</th><th>Team</th><th>Points</th><th>W-L</th><th>Move</th></tr></thead>
+			<tbody>${markup}</tbody>
+		</table></div>`;
 	}
 
 	function setMatchVisualVisibility(visible) {
@@ -352,6 +488,7 @@
 	function resetCalculatedOutput() {
 		state.hasCalculated = false;
 		state.matchupResults = [];
+		state.matchStats = new Map();
 		setMatchVisualVisibility(false);
 		if (els.teamAFlagStage) els.teamAFlagStage.innerHTML = '';
 		if (els.teamBFlagStage) els.teamBFlagStage.innerHTML = '';
@@ -359,7 +496,7 @@
 		if (els.teamBResultStage) els.teamBResultStage.innerHTML = '';
 		if (els.extraMatchCards) {
 			els.extraMatchCards.innerHTML = '';
-			els.extraMatchCards.classList.add('hidden');
+			els.projectionResults?.classList.add('hidden');
 		}
 		if (els.cardsRow) {
 			els.cardsRow.classList.remove('hidden');
@@ -374,7 +511,7 @@
 			state.rankings.map(team => Number(team.points || 0)),
 			state.rankings.length || 200
 		);
-		renderRankingStage(null, null, projected.top, new Set());
+		renderRankingStage(null, null, projected, new Set());
 	}
 
 	function deltaClass(delta) {
@@ -405,27 +542,25 @@
 		`;
 	}
 
-	function renderRankingStage(teamA, teamB, projectedTop, focusIdxSet) {
+	function renderRankingStage(teamA, teamB, projectedStandings, focusIdxSet, outcomeStatusMap) {
 		if (!els.rankingStage) return;
+		state.projectedStandings = projectedStandings;
 		const nowText = new Date().toLocaleString();
-		const topRows = (projectedTop || []).map(row => {
-			const currentTeam = state.rankings[row.idx];
-			const realPoints = Number(currentTeam?.points || 0);
-			const projectedPoints = Number(row.points || 0);
-			const change = projectedPoints - realPoints;
-			const isFocus = focusIdxSet?.has(row.idx);
-			const changeClass = change > 0 ? 'positive' : (change < 0 ? 'negative' : 'neutral');
-			const changeText = `${change >= 0 ? '+' : ''}${change.toFixed(3)}`;
-
-			return `
-				<tr class="ranking-row ${isFocus ? 'is-focus' : ''}">
-					<td>${row.rank}</td>
-					<td class="trend-country ${changeClass}">${escapeHtml(row.name)}</td>
-					<td>${realPoints.toFixed(3)}</td>
-					<td class="trend-points ${changeClass}">${projectedPoints.toFixed(3)}</td>
-					<td class="change-cell ${changeClass}">${changeText}</td>
-				</tr>
-			`;
+		const focusRows = (projectedStandings?.all || []).filter(row => focusIdxSet?.has(row.idx));
+		const cards = focusRows.map(row => {
+			const team = state.rankings[row.idx];
+			const currentRank = Number(team?.rank || row.rank);
+			const movement = currentRank - row.rank;
+			const change = Number(row.points) - Number(team?.points || 0);
+			const status = outcomeStatusMap?.get(row.idx) || (change > 0 ? 'positive' : (change < 0 ? 'negative' : 'neutral'));
+			const arrow = movement > 0 ? '▲' : (movement < 0 ? '▼' : '—');
+			const stats = state.matchStats.get(row.idx) || { wins: 0, losses: 0 };
+			return `<article class="summary-card ${status}">
+				${flagMarkup(team)}
+				<div class="summary-card-main"><strong>${escapeHtml(row.name)}</strong><span>Current rank #${currentRank}</span></div>
+				<div class="summary-card-rank"><b>#${row.rank}</b><small>Projected</small></div>
+				<button class="summary-card-action" type="button" data-project-team="${row.idx}">View projected</button>
+			</article>`;
 		}).join('');
 
 		els.rankingStage.innerHTML = `
@@ -433,21 +568,17 @@
 				<h4>Updated Ranking</h4>
 				<p>Last update: ${escapeHtml(nowText)}</p>
 			</div>
-			<div class="ranking-table-wrap">
-				<table class="ranking-table" aria-label="Updated ranking table">
-					<thead>
-						<tr>
-							<th>#</th>
-							<th>Country</th>
-							<th>Real Point</th>
-							<th>Point</th>
-							<th>Change</th>
-						</tr>
-					</thead>
-					<tbody>${topRows}</tbody>
-				</table>
-			</div>
+			<div class="summary-cards">${cards}</div>
+			<button id="viewProjectedTableBtn" class="view-table-btn" type="button">View full projected table <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
 		`;
+		const viewButton = document.getElementById('viewProjectedTableBtn');
+		if (viewButton) viewButton.addEventListener('click', openProjectedTableModal);
+		els.rankingStage.querySelectorAll('[data-project-team]').forEach(button => {
+			button.addEventListener('click', (event) => {
+				event.stopPropagation();
+				openProjectedTeamModal(Number(button.getAttribute('data-project-team')));
+			});
+		});
 	}
 
 	function ensureDistinctTeams() {
@@ -489,68 +620,17 @@
 
 			const teamAName = teamA.federationName || 'Team A';
 			const teamBName = teamB.federationName || 'Team B';
-			const currentRankA = Number(teamA.rank);
-			const currentRankB = Number(teamB.rank);
-
-			// Get result card data if calculation has been done
-			let resultCard = '';
-			if (state.hasCalculated && state.matchupResults && state.matchupResults[index]) {
-				const result = state.matchupResults[index];
-				const deltaAClass = deltaClass(result.deltaA);
-				const deltaBClass = deltaClass(result.deltaB);
-				const deltaAText = `${result.deltaA >= 0 ? '+' : ''}${result.deltaA.toFixed(3)} pts`;
-				const deltaBText = `${result.deltaB >= 0 ? '+' : ''}${result.deltaB.toFixed(3)} pts`;
-				const rankTransitionA = `#${currentRankA} → #${result.rankA}`;
-				const rankTransitionB = `#${currentRankB} → #${result.rankB}`;
-
-				resultCard = `
-					<section class="extra-match-block" aria-label="Match ${matchNum}">
-						<div class="extra-match-grid">
-							<article class="team-panel">
-								<div class="stage-card flag-stage">
-									${flagMarkup(teamA)}
-									<div>
-										<div class="flag-team-name">${escapeHtml(teamAName)}</div>
-										<div class="flag-team-meta">CURRENT RANK #${currentRankA}</div>
-									</div>
-								</div>
-								<div class="stage-card result-stage">
-									<p class="result-title">Result</p>
-									<p class="result-delta ${deltaAClass}">${rankTransitionA}</p>
-									<p class="result-delta ${deltaAClass}">● ${deltaAText}</p>
-								</div>
-							</article>
-							<div class="vs-column extra-vs-column">
-								<div class="vs-badge">VS</div>
-							</div>
-							<article class="team-panel">
-								<div class="stage-card flag-stage">
-									${flagMarkup(teamB)}
-									<div>
-										<div class="flag-team-name">${escapeHtml(teamBName)}</div>
-										<div class="flag-team-meta">CURRENT RANK #${currentRankB}</div>
-									</div>
-								</div>
-								<div class="stage-card result-stage">
-									<p class="result-title">Result</p>
-									<p class="result-delta ${deltaBClass}">${rankTransitionB}</p>
-									<p class="result-delta ${deltaBClass}">● ${deltaBText}</p>
-								</div>
-							</article>
-						</div>
-					</section>
-				`;
-			}
 
 			return `
 				<div class="extra-match-row" data-row-id="${escapeHtml(match.rowId)}">
 					<span class="extra-match-index">Match #${matchNum}</span>
 					<span class="extra-match-team">${escapeHtml(teamAName)}</span>
 					<span class="extra-match-team">${escapeHtml(teamBName)}</span>
-					<span class="extra-match-score">${escapeHtml(match.outcomeKey)}</span>
+					<select class="extra-match-score-select" data-edit-match="${escapeHtml(match.rowId)}" aria-label="Score for match ${matchNum}">
+						${RESULT_MAP.map(result => `<option value="${result.key}"${result.key === match.outcomeKey ? ' selected' : ''}>${result.key}</option>`).join('')}
+					</select>
 					<button class="extra-match-remove" type="button" aria-label="Remove matchup" data-remove-match="${escapeHtml(match.rowId)}">&times;</button>
 				</div>
-				${resultCard}
 			`;
 		}).join('');
 	}
@@ -663,8 +743,9 @@
 
 		const pointsByIdx = state.rankings.map(team => Number(team.points || 0));
 		const matchDetails = [];
+		const matchStats = new Map();
 		let latestMatchProjection = null;
-		let projectedTopForLatestMatch = [];
+		let projectedStandingsForLatestMatch = null;
 
 		for (let i = 0; i < matches.length; i += 1) {
 			const match = matches[i];
@@ -674,6 +755,18 @@
 			const result = RESULT_MAP.find(item => item.key === match.outcomeKey);
 			if (!result) continue;
 
+			const statsA = matchStats.get(match.idxA) || { wins: 0, losses: 0 };
+			const statsB = matchStats.get(match.idxB) || { wins: 0, losses: 0 };
+			if (result.rA > 0) {
+				statsA.wins += 1;
+				statsB.losses += 1;
+			} else {
+				statsA.losses += 1;
+				statsB.wins += 1;
+			}
+			matchStats.set(match.idxA, statsA);
+			matchStats.set(match.idxB, statsB);
+
 			const teamAName = state.rankings[match.idxA]?.federationName || 'Team A';
 			const teamBName = state.rankings[match.idxB]?.federationName || 'Team B';
 			const resultLabel = describeOutcome(match.outcomeKey, teamAName, teamBName);
@@ -682,9 +775,10 @@
 			const currentA = Number(pointsByIdx[match.idxA] || 0);
 			const currentB = Number(pointsByIdx[match.idxB] || 0);
 			const model = getExpectedModel(currentA, currentB);
+			// FIVB scales the difference between the actual and expected
+			// set-score values by the competition factor and 8.
 			const rawDeltaA = (weight * (result.rA - model.expected)) / 8;
-			const didAWin = result.rA > 0;
-			const deltaA = round3(computeDelta(rawDeltaA, didAWin));
+			const deltaA = round3(rawDeltaA);
 			const deltaB = round3(-deltaA);
 			const projectedPointsA = round3(currentA + deltaA);
 			const projectedPointsB = round3(currentB + deltaB);
@@ -698,7 +792,7 @@
 				state.rankings.length || 200
 			);
 			const projectedRankMap = projectedSnapshot.rankMap;
-			projectedTopForLatestMatch = projectedSnapshot.top;
+			projectedStandingsForLatestMatch = projectedSnapshot;
 
 			latestMatchProjection = {
 				idxA: match.idxA,
@@ -710,7 +804,11 @@
 				pointsA: projectedPointsA,
 				pointsB: projectedPointsB,
 				deltaA,
-				deltaB
+				deltaB,
+				expected: model.expected,
+				ssv: result.rA,
+				ssvB: result.rB,
+				weight
 			};
 
 			matchDetails.push({
@@ -726,7 +824,11 @@
 				pointsA: projectedPointsA,
 				pointsB: projectedPointsB,
 				deltaA,
-				deltaB
+				deltaB,
+				expectedA: model.expected,
+				expectedB: -model.expected,
+				ssvA: result.rA,
+				ssvB: result.rB
 			});
 		}
 
@@ -743,13 +845,8 @@
 			deltaB: latestMatchProjection.deltaB,
 			primaryDeltaA: latestMatchProjection.deltaA,
 			primaryDeltaB: latestMatchProjection.deltaB,
-			projectedTop: projectedTopForLatestMatch
+			projectedStandings: projectedStandingsForLatestMatch
 		};
-
-		state.selectedOutcomeKey = String(selectedOutcome.key || '3-0');
-		if (els.outcomeSelect) {
-			els.outcomeSelect.value = state.selectedOutcomeKey;
-		}
 
 		state.teamAName = latestTeamA.federationName;
 		state.teamBName = latestTeamB.federationName;
@@ -762,15 +859,27 @@
 			els.selectedOutcomeLabel.textContent = selectedOutcome.displayLabel;
 		}
 		state.matchupResults = matchDetails;
+		state.matchStats = matchStats;
+		renderExtraMatchCards(matchDetails);
 		renderAddedMatchups();
-		const focusIdxSet = new Set(matches.flatMap(match => [match.idxA, match.idxB]));
-		renderRankingStage(latestTeamA, latestTeamB, selectedOutcome.projectedTop, focusIdxSet);
+		const focusIdxSet = new Set();
+		const outcomeStatusMap = new Map();
+		matches.forEach(match => {
+			const matchResult = RESULT_MAP.find(item => item.key === match.outcomeKey);
+			if (!matchResult) return;
+			focusIdxSet.add(match.idxA);
+			focusIdxSet.add(match.idxB);
+			outcomeStatusMap.set(match.idxA, matchResult.rA > 0 ? 'positive' : 'negative');
+			outcomeStatusMap.set(match.idxB, matchResult.rB > 0 ? 'positive' : 'negative');
+		});
+		renderRankingStage(latestTeamA, latestTeamB, selectedOutcome.projectedStandings, focusIdxSet, outcomeStatusMap);
 	}
 
 	async function loadRankings() {
 		try {
 			state.rankings = await RankingFetcher.fetchCurrentRankings(state.gender);
 			state.matchups = [];
+			state.matchStats = new Map();
 			state.extraMatchesCount = 0;
 			renderAddedMatchups();
 			updateCalculateVisibility();
@@ -798,6 +907,20 @@
 	}
 
 	function setupEvents() {
+		if (els.methodInfoBtn) els.methodInfoBtn.addEventListener('click', openMethodModal);
+		if (els.closeMethodBtn) els.closeMethodBtn.addEventListener('click', closeMethodModal);
+		if (els.methodModal) {
+			els.methodModal.addEventListener('click', (event) => {
+				if (event.target.closest('[data-close-method]')) closeMethodModal();
+			});
+		}
+		document.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape') {
+				closeMethodModal();
+				closeProjectedTableModal();
+			}
+		});
+
 		els.gender.addEventListener('change', async () => {
 			syncFromControls();
 			state.hasCalculated = false;
@@ -847,6 +970,15 @@
 		}
 
 		if (els.extraMatches) {
+			els.extraMatches.addEventListener('change', (event) => {
+				const select = event.target.closest('[data-edit-match]');
+				if (!select) return;
+				const rowId = String(select.getAttribute('data-edit-match') || '');
+				const match = state.matchups.find(item => item.rowId === rowId);
+				if (!match) return;
+				match.outcomeKey = String(select.value);
+				calculate();
+			});
 			els.extraMatches.addEventListener('click', (event) => {
 				const button = event.target.closest('[data-remove-match]');
 				if (!button) return;
@@ -902,6 +1034,94 @@
 			});
 		}
 
+		setupTutorial();
+
+	}
+
+	const tutorialSteps = [
+		{
+			target: '.controls-card',
+			title: 'Set the competition',
+			text: 'Choose the gender and competition. These settings determine the ranking data and match weight.'
+		},
+		{
+			target: '.scenario-grid',
+			title: 'Choose the match',
+			text: 'Select two countries, choose a set score, then press Add match to save the scenario.'
+		},
+		{
+			target: '#rankingStage',
+			title: 'Review updated rankings',
+			text: 'The ranking bars show each selected country’s current rank and projected rank. Open a row to see its result.'
+		},
+		{
+			target: '#howHelpBtn',
+			title: 'Need an explanation?',
+			text: 'Use this help button anytime to review how the projection and point movement work.'
+		}
+	];
+
+	function setTutorialComplete() {
+		try {
+			window.localStorage.setItem('fivb-calculator-tutorial-complete', 'true');
+		} catch (error) {
+			// Tutorial completion is optional; the walkthrough can still close.
+		}
+	}
+
+	function closeTutorial() {
+		if (!els.calculatorTutorial) return;
+		document.querySelectorAll('.tutorial-target').forEach(element => element.classList.remove('tutorial-target'));
+		els.calculatorTutorial.classList.remove('is-open');
+		els.calculatorTutorial.setAttribute('aria-hidden', 'true');
+		setTutorialComplete();
+	}
+
+	function renderTutorialStep(index) {
+		const step = tutorialSteps[index];
+		if (!step || !els.calculatorTutorial) return;
+		document.querySelectorAll('.tutorial-target').forEach(element => element.classList.remove('tutorial-target'));
+		const target = document.querySelector(step.target);
+		if (target) {
+			target.classList.add('tutorial-target');
+			target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		}
+		els.tutorialStep.textContent = `Step ${index + 1} of ${tutorialSteps.length}`;
+		els.tutorialTitle.textContent = step.title;
+		els.tutorialText.textContent = step.text;
+		els.tutorialBack.disabled = index === 0;
+		els.tutorialNext.textContent = index === tutorialSteps.length - 1 ? 'Finish' : 'Next';
+		els.calculatorTutorial.dataset.step = String(index);
+	}
+
+	function setupTutorial() {
+		if (!els.calculatorTutorial) return;
+		let completed = false;
+		try {
+			completed = window.localStorage.getItem('fivb-calculator-tutorial-complete') === 'true';
+		} catch (error) {
+			completed = false;
+		}
+		if (completed) return;
+
+		let currentStep = 0;
+		renderTutorialStep(currentStep);
+		els.calculatorTutorial.classList.add('is-open');
+		els.calculatorTutorial.setAttribute('aria-hidden', 'false');
+		els.tutorialNext.addEventListener('click', () => {
+			if (currentStep >= tutorialSteps.length - 1) {
+				closeTutorial();
+				return;
+			}
+			currentStep += 1;
+			renderTutorialStep(currentStep);
+		});
+		els.tutorialBack.addEventListener('click', () => {
+			if (currentStep === 0) return;
+			currentStep -= 1;
+			renderTutorialStep(currentStep);
+		});
+		els.tutorialSkip.addEventListener('click', closeTutorial);
 	}
 
 	async function init() {
