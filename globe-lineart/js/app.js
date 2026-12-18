@@ -32,6 +32,7 @@
 			activeCompetitions = [];
 			console.warn('Unable to detect active competitions from API:', error);
 		}
+		updateRankingDate();
 		updateActiveCompetition();
 		if (lastSelectedCountryContext && document.querySelector('.country-card')?.classList.contains('show')) {
 			showCountryCard(
@@ -1389,7 +1390,7 @@
 		if (!btnWomen || !btnMen) return;
 		
 		// Update date display
-		updateRankingDate();
+		updateRankingDate(true);
 		
 		btnWomen.addEventListener('click', () => {
 			if (currentGender === 'women') return;
@@ -1421,6 +1422,7 @@
 		
 		// Update body class for theme
 		document.body.className = document.body.className.replace(/women|men/, currentGender);
+		updateRankingDate(true);
 		
 		// Close any open card
 		hideCountryCard();
@@ -1440,16 +1442,27 @@
 	/**
 	 * Update ranking date in header
 	 */
-	function updateRankingDate() {
+	function updateRankingDate(isLoading = false) {
 		const dateEl = document.getElementById('rankingDate');
-		if (dateEl) {
-			const today = new Date().toLocaleDateString('en-US', {
-				year: 'numeric',
-				month: 'long',
-				day: 'numeric'
-			});
-			dateEl.textContent = `as of: ${today}`;
+		if (!dateEl) return;
+
+		const rankingDate = RankingFetcher.getRankingDate(currentGender);
+		if (!rankingDate) {
+			dateEl.textContent = isLoading ? 'Loading ranking date...' : 'Ranking date unavailable';
+			return;
 		}
+
+		const parsedDate = new Date(rankingDate);
+		if (Number.isNaN(parsedDate.getTime())) {
+			dateEl.textContent = 'Ranking date unavailable';
+			return;
+		}
+
+		dateEl.textContent = `as of: ${parsedDate.toLocaleDateString('en-US', {
+			year: 'numeric',
+			month: 'long',
+			day: 'numeric'
+		})}`;
 	}
 	
 	/**

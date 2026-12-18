@@ -51,7 +51,7 @@ const DataLoader = (function() {
 		'United States': '840', 'Brazil': '076', 'Poland': '616', 'Italy': '380',
 		'Japan': '392', 'China': '156', 'France': '250', 'Germany': '276',
 		'Russia': '643', 'Russian Federation': '643', 'Belarus': '112', 'Serbia': '688', 'Argentina': '032', 'Canada': '124',
-		'Netherlands': '528', 'Turkey': '792', 'Iran': '364', 'Egypt': '818',
+		'Netherlands': '528', 'Turkey': '792', 'Türkiye': '792', 'Iran': '364', 'Egypt': '818',
 		'Tunisia': '788', 'Cuba': '192', 'Slovenia': '705', 'Bulgaria': '100',
 		'Australia': '036', 'Mexico': '484', 'South Korea': '410', 'Belgium': '056',
 		'Czech Republic': '203', 'Ukraine': '804', 'Finland': '246', 'Portugal': '620',
@@ -79,24 +79,18 @@ const DataLoader = (function() {
 		}
 		
 		try {
-			const response = await fetch(API_CONFIG.rankings[gender]);
-			if (!response.ok) {
-				throw new Error(`HTTP ${response.status}`);
-			}
-			
-			const responseData = await response.json();
+			const responseData = await RankingFetcher.fetchCurrentRankings(gender);
 			const rankings = {};
 			
-			// Process FIVB API teams array
-			if (responseData.teams && Array.isArray(responseData.teams)) {
-				responseData.teams.forEach((team, index) => {
+			if (Array.isArray(responseData)) {
+				responseData.forEach(team => {
 					const federationName = team.federationName;
-					const decimalPoints = parseFloat(team.decimalPoints) || 0;
+					const decimalPoints = Number(team.points) || 0;
 					const iso3Code = countryNameToIso3[federationName];
 					
 					if (iso3Code) {
 						rankings[iso3Code] = {
-							rank: index + 1,
+							rank: team.rank,
 							points: decimalPoints.toFixed(2),
 							name: federationName
 						};

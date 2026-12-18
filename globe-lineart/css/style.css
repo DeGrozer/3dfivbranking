@@ -489,6 +489,10 @@ body.country-card-open .globe-guide {
 	backdrop-filter: blur(4px);
 }
 
+.release-notes-modal.hidden {
+	display: none;
+}
+
 .release-notes-shell {
 	width: min(520px, calc(100vw - 22px));
 	border-radius: 16px;

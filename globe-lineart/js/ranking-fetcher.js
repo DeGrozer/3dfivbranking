@@ -1,18 +1,8 @@
 /**
  * Ranking Fetcher Module
- * Fetches real-time FIVB World Ranking data directly from official API
- * No localhost or backend required - purely client-side
+ * Fetches FIVB rankings through the same-origin server proxy
  */
 const RankingFetcher = (function() {
-	
-	/**
-	 * FIVB Official API Endpoints
-	 * Women: 0, Men: 1
-	 * Format: /worldranking/volleyball/{gender}/{page}/{count}
-	 * Page: 0, 1, 2... (pagination)
-	 * Count: items per page (50 recommended)
-	 */
-	const FIVB_API_BASE = 'https://en.volleyballworld.com/api/v1/worldranking/volleyball';
 	
 	// Cache for rankings data
 	let rankingsCache = {
@@ -27,7 +17,9 @@ const RankingFetcher = (function() {
 		men: null,
 		women: null
 	};
-	const RANKINGS_STORAGE_KEY = 'volleyball-rankings-cache-v1';
+	let rankingDates = { men: null, women: null };
+	const rankingHistoryCache = new Map();
+	const RANKINGS_STORAGE_KEY = 'volleyball-rankings-cache-v3';
 
 	function readStoredRankings(gender, maxAge) {
 		try {
@@ -41,11 +33,11 @@ const RankingFetcher = (function() {
 		}
 	}
 
-	function writeStoredRankings(gender, timestamp, rankings) {
+	function writeStoredRankings(gender, timestamp, rankings, date) {
 		try {
 			if (typeof localStorage === 'undefined') return;
 			const stored = JSON.parse(localStorage.getItem(RANKINGS_STORAGE_KEY) || '{}');
-			stored[gender] = { timestamp, rankings };
+			stored[gender] = { timestamp, rankings, date };
 			localStorage.setItem(RANKINGS_STORAGE_KEY, JSON.stringify(stored));
 		} catch (error) {
 			// Storage may be unavailable or full; in-memory caching still applies.
@@ -70,6 +62,7 @@ const RankingFetcher = (function() {
 		'Canada': '124',
 		'Netherlands': '528',
 		'Turkey': '792',
+		'Türkiye': '792',
 		'Iran': '364',
 		'Egypt': '818',
 		'Tunisia': '788',
@@ -103,7 +96,10 @@ const RankingFetcher = (function() {
 	 * @returns {Promise<Array>} Array of ranking objects
 	 */
 	async function fetchCurrentRankings(gender, options = {}) {
-		const requestedCount = Number.isFinite(Number(options.count)) ? Number(options.count) : 200;
+		const countOption = Number(options.count);
+		const requestedCount = Number.isFinite(countOption) && countOption > 0
+			? Math.min(200, Math.floor(countOption))
+			: 200;
 		const cacheKey = requestedCount === 200 ? gender : `${gender}-${requestedCount}`;
 		// Use cache if fresh (within 1 hour)
 		const cacheTime = rankingsCache.lastFetch[cacheKey];
@@ -117,6 +113,7 @@ const RankingFetcher = (function() {
 			if (stored) {
 				rankingsCache[cacheKey] = stored.rankings;
 				rankingsCache.lastFetch[cacheKey] = stored.timestamp;
+				rankingDates[gender] = stored.date || null;
 				return stored.rankings;
 			}
 		}
@@ -124,40 +121,33 @@ const RankingFetcher = (function() {
 		
 		rankingRequests[cacheKey] = (async () => {
 		try {
-			const genderCode = gender === 'women' ? 0 : 1;
-			
-			const apiUrl = `${FIVB_API_BASE}/${genderCode}/0/${requestedCount}`;
+			const apiUrl = new URL(`${API_CONFIG.rankings.endpoint}/${gender}.json`, window.location.href);
 			const response = await fetch(apiUrl);
 			if (!response.ok) {
 				throw new Error(`HTTP ${response.status} while loading rankings`);
 			}
-			const rawBody = await response.text();
-			if (!rawBody.trim()) {
-				throw new Error('Ranking API returned an empty response');
-			}
 			let data;
 			try {
-				data = JSON.parse(rawBody);
+				data = await response.json();
 			} catch (error) {
 				throw new Error('Ranking API returned invalid JSON');
 			}
-			const allTeams = Array.isArray(data) ? data : (data.teams || data);
+			const allTeams = data.teams;
 			if (!Array.isArray(allTeams)) {
 				throw new Error('Ranking API returned no teams');
 			}
+			rankingDates[gender] = data.date || null;
 			
 			// Transform FIVB API data to our format
 			const rankings = allTeams
+				.slice(0, requestedCount)
 				.map((team, index) => {
-					const rawPoints = team.decimalPoints ?? team.points ?? team.wrs;
+					const rawPoints = team.points ?? team.decimalPoints ?? team.wrs;
 					const points = Number(rawPoints);
 					if (!Number.isFinite(points)) return null;
-					// Extract points progression from teamMatches
-					const pointsProgression = extractPointsProgression(team);
-					const teamMatches = Array.isArray(team.teamMatches) ? team.teamMatches : [];
 					
 					return {
-						rank: Number(team.rankToDisplay || team.rank) || index + 1,
+						rank: Number(team.displayRank || team.rankToDisplay || team.rank) || index + 1,
 						federationName: String(team.federationName || team.name || '').trim(),
 						federationCode: team.federationCode || '',
 						countryName: String(team.federationName || team.name || '').trim(),
@@ -165,14 +155,22 @@ const RankingFetcher = (function() {
 						iso3: federationToIso3[team.federationName] || null,
 						participationPoints: team.participationPoints || 0,
 						gamesPlayed: team.gamesPlayed || 0,
-						updatedDate: new Date().toISOString(),
-						// New: Points progression for sparkline
-						pointsProgression: pointsProgression,
+						updatedDate: data.date || null,
+						pointsProgression: [],
 						confederationName: team.confederationName || '',
 						confederationCode: team.confederationCode || '',
-						trend: team.trend || 0,
+						trend: team.dayTrend ?? team.trend ?? 0,
+						previousRank: team.previousRank !== null && team.previousRank !== undefined && Number.isFinite(Number(team.previousRank))
+							? Number(team.previousRank)
+							: null,
+						pointChange: team.dayTrend !== null && team.dayTrend !== undefined && Number.isFinite(Number(team.dayTrend))
+							? Number(team.dayTrend)
+							: null,
 						flagUrl: team.flagUrl || '',
-						teamMatches,
+						teamMatches: [],
+						pointsHistory: Array.isArray(team.pointsHistory) ? team.pointsHistory : [],
+						rankHistory: Array.isArray(team.rankHistory) ? team.rankHistory : [],
+						latestMatch: team.latestMatch || null,
 						teamAge: Number.isFinite(Number(team.teamAge)) ? Number(team.teamAge) : (Number.isFinite(Number(team.age)) ? Number(team.age) : null)
 					};
 				})
@@ -181,7 +179,7 @@ const RankingFetcher = (function() {
 			// Cache the results
 			rankingsCache[cacheKey] = rankings;
 			rankingsCache.lastFetch[cacheKey] = now;
-			writeStoredRankings(cacheKey, now, rankings);
+			writeStoredRankings(cacheKey, now, rankings, data.date || null);
 			return rankings;
 			
 		} catch (error) {
@@ -230,7 +228,54 @@ const RankingFetcher = (function() {
 			});
 		}
 		
-		return ranking || null;
+		if (!ranking) return null;
+
+		if (ranking.federationCode) {
+			try {
+				const matches = await fetchRankingHistory(gender, ranking.federationCode);
+				ranking.teamMatches = matches.map(match => ({
+					...match,
+					homeTeam: match.homeName || '',
+					awayTeam: match.awayName || '',
+					homeTeamCode: match.homeCode || '',
+					awayTeamCode: match.awayCode || '',
+					homeWRS: match.homePoints,
+					awayWRS: match.awayPoints,
+					isHomeTeamActive: match.homeCode === ranking.federationCode,
+					isAwayTeamActive: match.awayCode === ranking.federationCode,
+					teamPerspectiveIncrement: true
+				}));
+				ranking.pointsProgression = extractPointsProgression(ranking);
+			} catch (error) {
+				console.warn(`Failed to load match history for ${ranking.federationName}:`, error);
+			}
+		}
+		return ranking;
+	}
+
+	async function fetchRankingHistory(gender, federationCode) {
+		const cacheKey = `${gender}:${federationCode}`;
+		if (rankingHistoryCache.has(cacheKey)) return rankingHistoryCache.get(cacheKey);
+
+		const apiUrl = new URL(
+			`${API_CONFIG.rankings.historyEndpoint}/${gender}/${encodeURIComponent(federationCode)}.json`,
+			window.location.href
+		);
+		const response = await fetch(apiUrl);
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status} while loading ranking history`);
+		}
+
+		const data = await response.json();
+		if (!Array.isArray(data.teamMatches)) {
+			throw new Error('Ranking history API returned no matches');
+		}
+		rankingHistoryCache.set(cacheKey, data.teamMatches);
+		return data.teamMatches;
+	}
+
+	function getRankingDate(gender) {
+		return rankingDates[gender] || null;
 	}
 	
 	/**
@@ -315,7 +360,7 @@ const RankingFetcher = (function() {
 			// Determine which WRS (World Ranking Score) applies to this team
 			const isHome = match.isHomeTeamActive;
 			const wrs = isHome ? match.homeWRS : match.awayWRS;
-			const increment = match.increment || 0;
+			const increment = Number(match.increment) || 0;
 			const opponent = isHome ? match.awayTeam : match.homeTeam;
 			
 			// Parse result (format: "3 - 0", "2 - 3", etc.)
@@ -326,11 +371,16 @@ const RankingFetcher = (function() {
 				if (scores.length === 2) {
 					const homeScore = scores[0];
 					const awayScore = scores[1];
-					if (isHome) {
+					if (typeof match.isWin === 'boolean') {
+						result = match.isWin ? 'W' : 'L';
+					} else if (isHome) {
 						result = homeScore > awayScore ? 'W' : 'L';
-						score = `${homeScore}-${awayScore}`;
 					} else {
 						result = awayScore > homeScore ? 'W' : 'L';
+					}
+					if (isHome) {
+						score = `${homeScore}-${awayScore}`;
+					} else {
 						score = `${awayScore}-${homeScore}`; // Show team's score first
 					}
 				}
@@ -339,7 +389,7 @@ const RankingFetcher = (function() {
 			return {
 				date: match.localDate,
 				points: wrs,
-				increment: isHome ? increment : (increment * -1), // Flip sign for away team
+				increment: match.teamPerspectiveIncrement ? increment : (isHome ? increment : -increment),
 				event: match.eventName || '',
 				opponent: opponent,
 				result: result,
@@ -360,11 +410,17 @@ const RankingFetcher = (function() {
 		const rankings = await fetchCurrentRankings(gender, options);
 			return rankings.map(r => ({
 				rank: r.rank,
+				previousRank: r.previousRank,
+				rankChange: Number.isFinite(r.previousRank) ? r.previousRank - r.rank : null,
 				teamName: r.federationName,
 				teamCode: iocToIso2(r.federationCode) || getCountryCode(r.federationName),
 				teamCode3: String(r.federationCode || '').toUpperCase(),
 				flagUrl: r.flagUrl || '',
-				wrs: r.points
+				wrs: r.points,
+				pointChange: r.pointChange,
+				pointsHistory: r.pointsHistory,
+				rankHistory: r.rankHistory,
+				latestMatch: r.latestMatch
 			}));
 	}
 
@@ -453,91 +509,6 @@ const RankingFetcher = (function() {
 	}
 
 	const VNL_EVENT_REGEX = /(vnl|nations\s*league)/i;
-	const VNL_TEAMS_PAGE_BASE = 'https://en.volleyballworld.com/volleyball/competitions/volleyball-nations-league/teams';
-
-	function extractVnlPageSeasonYear(html) {
-		const titleMatch = String(html || '').match(/<title[^>]*>\s*VNL\s*(20\d{2})[^<]*<\/title>/i);
-		if (titleMatch) {
-			const year = Number(titleMatch[1]);
-			if (Number.isInteger(year)) return year;
-		}
-
-		const fallbackMatch = String(html || '').match(/\bVNL\s*(20\d{2})\b/i);
-		if (!fallbackMatch) return null;
-		const fallbackYear = Number(fallbackMatch[1]);
-		return Number.isInteger(fallbackYear) ? fallbackYear : null;
-	}
-
-	function dedupeTeams(teams) {
-		const map = new Map();
-		teams.forEach(team => {
-			const code = String(team?.federationCode || '').toUpperCase();
-			const name = String(team?.federationName || '').trim();
-			if (!name || !code) return;
-			map.set(code, {
-				federationName: name,
-				federationCode: code
-			});
-		});
-		return Array.from(map.values());
-	}
-
-	function parseVnlTeamsFromHtml(html, gender) {
-		const parsedTeams = [];
-		if (!html) return parsedTeams;
-
-		if (typeof DOMParser !== 'undefined') {
-			const parser = new DOMParser();
-			const doc = parser.parseFromString(html, 'text/html');
-			const selector = `a[href*="/teams/${gender}/"][href*="/schedule/"]`;
-			const cards = doc.querySelectorAll(selector);
-
-			cards.forEach(card => {
-				const nameNode = card.querySelector('.vbw-mu__team__name:not(.vbw-mu__team__name--abbr)');
-				const codeNode = card.querySelector('.vbw-mu__team__name--abbr');
-				const federationName = String(nameNode?.textContent || card.getAttribute('alt') || '').trim();
-				const federationCode = String(codeNode?.textContent || '').trim().toUpperCase();
-
-				if (federationName && federationCode) {
-					parsedTeams.push({ federationName, federationCode });
-				}
-			});
-		}
-
-		if (!parsedTeams.length) {
-			const fallbackRegex = new RegExp(`Volleyball\\s+team\\s+([^\"<]+?)\\s+flag[\\s\\S]*?teams/${gender}/\\d+/schedule/[\\s\\S]*?vbw-mu__team__name--abbr[\\s\\S]*?>([A-Z]{3})<`, 'gi');
-			let match;
-			while ((match = fallbackRegex.exec(html)) !== null) {
-				parsedTeams.push({
-					federationName: String(match[1] || '').trim(),
-					federationCode: String(match[2] || '').trim().toUpperCase()
-				});
-			}
-		}
-
-		return dedupeTeams(parsedTeams);
-	}
-
-	async function fetchVnlTeamsFromCompetitionPage(gender) {
-		try {
-			const response = await fetch(`${VNL_TEAMS_PAGE_BASE}/${gender}/`);
-			if (!response.ok) {
-				throw new Error(`HTTP ${response.status}`);
-			}
-
-			const html = await response.text();
-			const teams = parseVnlTeamsFromHtml(html, gender);
-			if (!teams.length) return null;
-
-			return {
-				seasonYear: extractVnlPageSeasonYear(html) || new Date().getFullYear(),
-				teams
-			};
-		} catch (error) {
-			console.warn(`Unable to fetch VNL teams page for ${gender}:`, error);
-			return null;
-		}
-	}
 
 	function getVnlSeasonYear(match) {
 		const eventName = String(match?.eventName || match?.event || '');
@@ -615,15 +586,8 @@ const RankingFetcher = (function() {
 
 		const yearBuckets = new Map();
 		const availableYears = new Set();
-		const rankingByCode = new Map();
-		const rankingByName = new Map();
 
 		rankings.forEach(team => {
-			const teamCode = String(team.federationCode || '').toUpperCase();
-			if (teamCode) rankingByCode.set(teamCode, team);
-			const normalizedName = normalizeCountryName(String(team.federationName || ''));
-			if (normalizedName) rankingByName.set(normalizedName, team);
-
 			const matches = Array.isArray(team.teamMatches) ? team.teamMatches : [];
 			if (!matches.length) return;
 
@@ -649,87 +613,6 @@ const RankingFetcher = (function() {
 				yearBuckets.get(seasonYear).set(record.teamKey, record);
 			});
 		});
-
-		const competitionSnapshot = await fetchVnlTeamsFromCompetitionPage(gender);
-		if (competitionSnapshot?.teams?.length) {
-			const competitionYear = Number.isInteger(Number(competitionSnapshot.seasonYear))
-				? Number(competitionSnapshot.seasonYear)
-				: requestedYear;
-			const competitionBucket = new Map();
-
-			competitionSnapshot.teams.forEach(teamFromPage => {
-				const code = String(teamFromPage.federationCode || '').toUpperCase();
-				const name = String(teamFromPage.federationName || '').trim();
-				const rankingTeam = (code && rankingByCode.get(code))
-					|| rankingByName.get(normalizeCountryName(name));
-
-				const mergedTeam = rankingTeam || {
-					rank: null,
-					federationName: name,
-					federationCode: code,
-					points: null,
-					confederationName: ''
-				};
-
-				const matchCount = Array.isArray(rankingTeam?.teamMatches)
-					? rankingTeam.teamMatches.filter(match => {
-						const eventName = String(match?.eventName || match?.event || '');
-						return VNL_EVENT_REGEX.test(eventName) && getVnlSeasonYear(match) === competitionYear;
-					}).length
-					: 0;
-
-				const teamRecord = buildTeamRecord(mergedTeam, competitionYear, matchCount);
-				if (!teamRecord.federationCode && code) {
-					teamRecord.federationCode = code;
-					teamRecord.teamKey = getTeamKey(teamRecord);
-				}
-				if (!teamRecord.teamCode2) {
-					teamRecord.teamCode2 = iocToIso2(teamRecord.federationCode) || getCountryCode(teamRecord.federationName);
-				}
-				competitionBucket.set(teamRecord.teamKey, teamRecord);
-			});
-
-			const allYears = Array.from(new Set([...availableYears, competitionYear])).sort((a, b) => a - b);
-			const previousSeasonYear = allYears.filter(year => year < competitionYear).slice(-1)[0] || null;
-			const previousBucket = previousSeasonYear ? (yearBuckets.get(previousSeasonYear) || new Map()) : new Map();
-			const currentKeys = new Set(competitionBucket.keys());
-			const previousKeys = new Set(previousBucket.keys());
-
-			const teams = Array.from(competitionBucket.values())
-				.sort((a, b) => {
-					const rankA = Number(a.rank) || 999;
-					const rankB = Number(b.rank) || 999;
-					if (rankA !== rankB) return rankA - rankB;
-					return String(a.federationName || '').localeCompare(String(b.federationName || ''));
-				})
-				.map(stripTeamKey);
-
-			const newcomerTeams = Array.from(competitionBucket.values())
-				.filter(team => !previousKeys.has(team.teamKey))
-				.sort((a, b) => (Number(a.rank) || 999) - (Number(b.rank) || 999))
-				.map(stripTeamKey);
-
-			const relegatedTeams = Array.from(previousBucket.values())
-				.filter(team => !currentKeys.has(team.teamKey))
-				.sort((a, b) => {
-					const rankA = Number(a.rank) || 999;
-					const rankB = Number(b.rank) || 999;
-					if (rankA !== rankB) return rankA - rankB;
-					return String(a.federationName || '').localeCompare(String(b.federationName || ''));
-				})
-				.map(stripTeamKey);
-
-			return {
-				requestedYear,
-				seasonYear: competitionYear,
-				previousSeasonYear,
-				isFallbackYear: competitionYear !== requestedYear,
-				availableYears: allYears,
-				teams,
-				newcomerTeams,
-				relegatedTeams
-			};
-		}
 
 		const sortedYears = Array.from(availableYears).sort((a, b) => a - b);
 		const seasonYear = pickSeasonYear(sortedYears, requestedYear);
@@ -954,14 +837,24 @@ const RankingFetcher = (function() {
 	 */
 	function clearCache(gender) {
 		if (gender) {
-			rankingsCache[gender] = null;
-			rankingsCache.lastFetch[gender] = null;
+			Object.keys(rankingsCache).forEach(key => {
+				if (key === gender || key.startsWith(`${gender}-`)) delete rankingsCache[key];
+			});
+			Object.keys(rankingsCache.lastFetch).forEach(key => {
+				if (key === gender || key.startsWith(`${gender}-`)) delete rankingsCache.lastFetch[key];
+			});
+			rankingDates[gender] = null;
+			for (const key of rankingHistoryCache.keys()) {
+				if (key.startsWith(`${gender}:`)) rankingHistoryCache.delete(key);
+			}
 		} else {
 			rankingsCache = {
 				men: null,
 				women: null,
 				lastFetch: { men: null, women: null }
 			};
+			rankingDates = { men: null, women: null };
+			rankingHistoryCache.clear();
 		}
 	}
 	
@@ -977,6 +870,7 @@ const RankingFetcher = (function() {
 		getCountryRanking,
 		getTopRankings,
 		getAllRankings,
+		getRankingDate,
 		getActiveCompetitions,
 		getVnlSeasonSnapshot,
 		getCurrentVnlTeams,

@@ -3,37 +3,42 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>World Rankings List</title>
+	<meta name="description" content="Volleyball World national team rankings, points trends, and match results.">
+	<title>Volleyball World Rankings</title>
 	<link rel="icon" href="https://fonts.gstatic.com/s/e/notoemoji/latest/1f3d0/emoji.svg" type="image/svg+xml">
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-	<link rel="stylesheet" href="css/rankings.css?v=20260903-2">
+	<link rel="stylesheet" href="css/rankings.css?v=20261218-2">
 </head>
 <body>
 	<main class="page-shell">
 		<header class="list-header">
 			<div>
-				<p class="eyebrow">Volleyball World Ranking</p>
-				<h1 id="pageTitle">Senior Volleyball Rankings</h1>
-				<p id="asOfDate" class="as-of-line">--</p>
+				<p class="eyebrow"><span class="volleyball-mark" aria-hidden="true"><i class="fa-solid fa-volleyball"></i></span> Volleyball World Ranking</p>
+				<h1 id="pageTitle">Senior National Team Rankings</h1>
+				<p id="asOfDate" class="as-of-line">Loading ranking date…</p>
 			</div>
-			<a class="back-link" href="index.html" aria-label="Back to globe">
+			<a class="back-link" href="index.html" aria-label="Back to the rankings globe">
 				<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-				<span>Return to Globe</span>
+				<span>Back to Globe</span>
 			</a>
 		</header>
 
-		<section class="toolbar">
-			<div class="gender-switch" role="tablist" aria-label="Gender">
-				<button id="womenTab" class="gender-tab" type="button" aria-selected="true">Women</button>
-				<button id="menTab" class="gender-tab" type="button" aria-selected="false">Men</button>
+		<section class="summary-grid" aria-label="Ranking highlights">
+			<div id="kpiCards" class="summary-grid-inner"></div>
+		</section>
+
+		<section class="toolbar" aria-label="Ranking controls">
+			<div class="gender-switch" role="tablist" aria-label="Competition category">
+				<button id="womenTab" class="gender-tab" type="button" role="tab" aria-selected="true">Women</button>
+				<button id="menTab" class="gender-tab" type="button" role="tab" aria-selected="false">Men</button>
 			</div>
 			<div class="toolbar-right">
 				<label class="search-wrap" for="rankSearch">
 					<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-					<input id="rankSearch" type="text" placeholder="Search country" autocomplete="off">
+					<input id="rankSearch" type="search" placeholder="Search country or code" autocomplete="off">
 				</label>
 				<a id="calculatorLink" class="back-link calc-link" href="calculator.html" aria-label="Open ranking calculator">
 					<i class="fa-solid fa-calculator" aria-hidden="true"></i>
@@ -42,18 +47,122 @@
 			</div>
 		</section>
 
-		<section class="table-shell" aria-label="Rankings list">
-			<div class="table-head">
-				<span>Rank</span>
-				<span>Country</span>
-				<span class="points-col">Points</span>
-			</div>
-			<div id="rankingsBody" class="table-body">
-				<div class="loading-row">Loading rankings...</div>
+		<section class="history-toolbar" aria-label="Ranking history timeframe">
+			<div>
+				<h2>National Team Rankings</h2>
+				<p>Current standings and international match results.</p>
 			</div>
 		</section>
+
+		<div class="table-shell">
+			<table class="rankings-table">
+				<caption class="sr-only">National volleyball team rankings. Expand a country for recent fixtures and history.</caption>
+				<thead>
+					<tr>
+						<th scope="col" class="numeric-cell">Rank</th>
+						<th scope="col">Country</th>
+						<th scope="col" class="numeric-cell">Points</th>
+						<th scope="col" class="more-heading">More</th>
+					</tr>
+				</thead>
+				<tbody id="rankingsBody">
+					<tr class="loading-row"><td colspan="4">Loading rankings...</td></tr>
+				</tbody>
+			</table>
+		</div>
+		<p class="history-disclaimer">Rank history is tracked from saved ranking snapshots; match point history comes from Volleyball World match records.</p>
 	</main>
 
+	<template id="kpiCardTemplate">
+		<article class="summary-card">
+			<p class="summary-label"></p>
+			<strong class="summary-value"></strong>
+			<span class="summary-note"></span>
+		</article>
+	</template>
+
+	<template id="rankingRowTemplate">
+		<tr class="ranking-row">
+			<td class="rank-cell numeric-cell">
+				<span class="rank-value"></span>
+				<span class="movement"></span>
+			</td>
+			<th scope="row" class="country-cell">
+				<span class="team-identity">
+					<span class="flag-wrap"></span>
+					<span class="country-meta">
+						<span class="country-name"></span>
+						<span class="country-code"></span>
+					</span>
+				</span>
+			</th>
+			<td class="points-cell numeric-cell">
+				<strong class="points-value"></strong>
+				<span class="points-change"></span>
+			</td>
+			<td class="more-cell">
+				<button class="more-toggle" type="button" aria-expanded="false">
+					<span class="sr-only">Show country details</span>
+					<span class="more-chevron" aria-hidden="true">▾</span>
+				</button>
+			</td>
+		</tr>
+	</template>
+
+	<template id="expandedRowTemplate">
+		<tr class="expanded-row">
+			<td colspan="4">
+				<section class="expanded-panel">
+					<div class="expanded-panel-heading">
+						<h3 class="expanded-country-title"></h3>
+						<p class="expanded-state" aria-live="polite"></p>
+					</div>
+					<h4 class="panel-section-title">Last 5 fixtures</h4>
+					<div class="fixture-list" aria-label="Last five fixtures"></div>
+					<div class="history-controls">
+						<div>
+							<h4 class="panel-section-title">Historical rankings</h4>
+							<p class="history-range-label"></p>
+						</div>
+						<div class="timeframe-filters" role="group" aria-label="Chart timeframe">
+							<button type="button" data-range="1" aria-pressed="false">1Y</button>
+							<button type="button" data-range="2" aria-pressed="false">2Y</button>
+							<button type="button" data-range="3" aria-pressed="false">3Y</button>
+							<button type="button" data-range="4" aria-pressed="false">4Y</button>
+							<button type="button" data-range="5" aria-pressed="false">5Y</button>
+							<button type="button" data-range="all" aria-pressed="true">All Time</button>
+						</div>
+					</div>
+					<div class="history-chart-grid">
+						<section class="history-chart-card">
+							<h5>World ranking position</h5>
+							<div class="rank-chart"></div>
+						</section>
+						<section class="history-chart-card">
+							<h5>Ranking points</h5>
+							<div class="points-chart"></div>
+						</section>
+					</div>
+					<p class="history-tracking-note"></p>
+				</section>
+			</td>
+		</tr>
+	</template>
+
+	<template id="fixtureCardTemplate">
+		<article class="fixture-card">
+			<div class="fixture-topline">
+				<span class="fixture-result"></span>
+				<time class="fixture-date"></time>
+			</div>
+			<p class="fixture-opponent"></p>
+			<strong class="fixture-score"></strong>
+			<p class="fixture-event"></p>
+			<p class="fixture-points"></p>
+		</article>
+	</template>
+
+	<script src="config/api.js"></script>
 	<script src="js/ranking-fetcher.js"></script>
 	<script src="js/rankings-page.js"></script>
 </body>

@@ -23,12 +23,31 @@ Interactive 3D globe visualization of FIVB Senior World Rankings for volleyball.
 ```bash
 git clone https://github.com/DeGrozer/volleyball-world-rankings.git
 cd volleyball-world-rankings/globe-lineart
-npx serve .
+node scripts/update-ranking-data.js
+node server.js
+```
+
+Node.js 20 or newer is required. The data script downloads ranking and match-history snapshots;
+the local server only serves the static app and snapshots.
+
+## GitHub Pages
+
+The app uses static JSON snapshots so it can run on GitHub Pages without a hosted Node server.
+The `Update ranking data` GitHub Actions workflow refreshes the snapshots daily and on manual
+dispatch. After pushing this workflow to the default branch, run it once from the Actions tab
+to publish the first snapshot. Rankings refresh daily; match histories are bundled by team.
+
+Tailwind utility styles are precompiled locally, so the app does not load the
+Tailwind Play CDN. To regenerate the stylesheet after changing utility classes:
+
+```bash
+npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i css/tailwind.input.css -o css/tailwind.css --minify
 ```
 
 ## Data Source
 
-Rankings fetched from [Volleyball World](https://en.volleyballworld.com/) official API.
+Rankings and match histories are fetched from [Volleyball World](https://www.volleyballworld.com/)'s
+tRPC API by the data-update script, then served as same-origin JSON files.
 
 ## Ranking calculator
 
