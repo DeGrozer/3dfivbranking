@@ -1,0 +1,289 @@
+:root {
+	--blue: #005fa9;
+	--blue-dark: #063351;
+	--red: #cc0000;
+	--ink: #172b40;
+	--muted: #647487;
+	--line: #d5dce2;
+	--surface: #ffffff;
+	--page: #eeeeee;
+	--focus: #cc0000;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--page);
+	color: var(--ink);
+	font-family: 'Source Sans 3', sans-serif;
+}
+
+button,
+input,
+select {
+	font: inherit;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+.team-node:focus {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.explorer {
+	width: 100%;
+	min-height: 100vh;
+}
+
+.explorer-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20px;
+	padding: 18px clamp(14px, 2vw, 30px);
+	border-bottom: 3px solid var(--red);
+	background: var(--blue-dark);
+	color: var(--surface);
+}
+
+h1,
+h2 {
+	font-family: 'Barlow Condensed', 'Source Sans 3', sans-serif;
+}
+
+h1 {
+	margin: 0;
+	font-size: clamp(30px, 4vw, 44px);
+	line-height: 1;
+}
+
+.source-date {
+	margin: 7px 0 0;
+	color: #e6f0f7;
+	font-size: 12px;
+}
+
+.back-link {
+	padding: 8px 12px;
+	border: 1px solid #fff;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 700;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.back-link:hover {
+	background: var(--blue-dark);
+}
+
+.controls {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(150px, 1fr));
+	gap: 12px;
+	padding: 16px clamp(14px, 2vw, 30px);
+	border-bottom: 1px solid var(--line);
+	background: var(--surface);
+}
+
+.controls label {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 4px;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.controls select,
+.controls input {
+	width: 100%;
+	min-height: 38px;
+	padding: 6px 9px;
+	border: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--surface);
+	color: var(--ink);
+}
+
+.chart-section {
+	padding: 18px clamp(14px, 2vw, 30px) 28px;
+}
+
+.chart-heading {
+	display: flex;
+	align-items: end;
+	justify-content: space-between;
+	gap: 14px;
+	margin-bottom: 10px;
+}
+
+.chart-heading h2 {
+	margin: 0;
+	color: var(--blue-dark);
+	font-size: 26px;
+}
+
+.chart-heading p {
+	margin: 3px 0 0;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.chart-heading .team-count {
+	flex: 0 0 auto;
+	margin: 0;
+	font-weight: 700;
+}
+
+.chart-container {
+	position: relative;
+	width: 100%;
+	min-height: 320px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+}
+
+.comparison-chart {
+	display: block;
+	width: 100%;
+	height: auto;
+	min-height: 320px;
+}
+
+.chart-grid {
+	stroke: #e1e6eb;
+	stroke-width: 1;
+}
+
+.chart-axis {
+	stroke: #7d8b98;
+	stroke-width: 1;
+}
+
+.chart-label {
+	fill: var(--muted);
+	font-family: 'Source Sans 3', sans-serif;
+	font-size: 12px;
+}
+
+.axis-title {
+	fill: var(--ink);
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.team-node {
+	stroke: #fff;
+	stroke-width: 1.5;
+	cursor: pointer;
+	pointer-events: all;
+}
+
+.team-node:hover,
+.team-node:focus {
+	r: 8;
+	stroke: var(--blue-dark);
+	stroke-width: 2.5;
+	outline: none;
+}
+
+.chart-tooltip {
+	position: absolute;
+	z-index: 1;
+	max-width: min(260px, 80vw);
+	padding: 7px 9px;
+	border: 1px solid var(--blue-dark);
+	background: var(--blue-dark);
+	color: white;
+	font-size: 12px;
+	pointer-events: none;
+}
+
+.chart-tooltip[hidden] {
+	display: none;
+}
+
+.chart-message {
+	display: grid;
+	min-height: 320px;
+	margin: 0;
+	place-items: center;
+	padding: 20px;
+	color: var(--muted);
+	text-align: center;
+}
+
+.selected-team {
+	min-height: 42px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--line);
+	color: var(--blue-dark);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.color-note {
+	margin: 9px 0 0;
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.data-note {
+	margin: 8px 0 0;
+	color: var(--muted);
+	font-size: 11px;
+}
+
+@media (max-width: 760px) {
+	.controls {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.chart-container,
+	.comparison-chart,
+	.chart-message {
+		min-height: 280px;
+	}
+}
+
+@media (max-width: 480px) {
+	.explorer-header {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.controls {
+		grid-template-columns: 1fr 1fr;
+		gap: 9px;
+	}
+
+	.chart-heading {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.chart-heading h2 {
+		font-size: 23px;
+	}
+
+	.comparison-chart {
+		min-height: 240px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0.01ms !important;
+	}
+}

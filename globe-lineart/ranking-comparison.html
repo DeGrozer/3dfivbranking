@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="description" content="Compare national volleyball team ranking positions and points by confederation and snapshot date.">
+	<title>Rank &amp; Points Explorer | Volleyball World</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+	<link rel="stylesheet" href="css/ranking-comparison.css?v=20261220-3">
+</head>
+<body>
+	<main class="explorer">
+		<header class="explorer-header">
+			<div>
+				<h1>National Team Rank &amp; Points</h1>
+				<p id="sourceDate" class="source-date">Loading ranking snapshots…</p>
+			</div>
+			<a class="back-link" href="rankings.html">Back to rankings</a>
+		</header>
+
+		<section class="controls" aria-label="Chart filters">
+			<label>
+				<span>Category</span>
+				<select id="genderFilter">
+					<option value="women">Women</option>
+					<option value="men">Men</option>
+				</select>
+			</label>
+			<label>
+				<span>Confederation</span>
+				<select id="confederationFilter">
+					<option value="all">All confederations</option>
+				</select>
+			</label>
+			<label>
+				<span>Ranking date</span>
+				<select id="dateFilter">
+					<option value="">Latest snapshot</option>
+				</select>
+			</label>
+			<label class="search-control">
+				<span>Find a team</span>
+				<input id="teamSearch" type="search" placeholder="Country name or code">
+			</label>
+		</section>
+
+		<section class="chart-section" aria-label="Team ranking comparison">
+			<div class="chart-heading">
+				<div>
+					<h2>Rank versus ranking points</h2>
+					<p>Each node represents one national team. Select or focus a node for details.</p>
+				</div>
+				<p id="teamCount" class="team-count" aria-live="polite"></p>
+			</div>
+			<div id="chartContainer" class="chart-container">
+				<p class="chart-message">Loading rankings…</p>
+			</div>
+			<p class="color-note">Node colors use each national team’s brand color when available.</p>
+			<div id="selectedTeam" class="selected-team" aria-live="polite">Choose a node to inspect a team.</div>
+			<p class="data-note">Historical dates are available only for snapshots saved by this site; they are not a complete official archive.</p>
+		</section>
+	</main>
+	<script src="config/api.js"></script>
+	<script src="js/ranking-fetcher.js?v=20261220-5"></script>
+	<script src="js/ranking-comparison.js?v=20261220-3"></script>
+</body>
+</html>

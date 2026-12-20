@@ -1,15 +1,16 @@
-# FIVB World Ranking Globe
+# Volleyball World Rankings Globe
 
-Interactive 3D globe visualization of FIVB Senior World Rankings for volleyball.
+Interactive volleyball national-team rankings and 3D globe visualization using data published by Volleyball World.
 
 ## Features
 
 - Interactive 3D globe with D3.js orthographic projection
 - Live data from official Volleyball World API
 - Men's and Women's rankings toggle
+- Rank-versus-points explorer with date and confederation filters
 - Country cards with rank, points, recent matches, and points trend chart
 - Hover tooltips on sparkline to view historical points
-- Unofficial FIVB ranking projection calculator using live Volleyball World scores
+- Non-official ranking projection calculator based on Volleyball World match scores
 
 ## Tech Stack
 
@@ -51,7 +52,7 @@ tRPC API by the data-update script, then served as same-origin JSON files.
 
 ## Ranking calculator
 
-The calculator is an independent projection tool, not an official FIVB service. It
+The calculator is an independent projection tool, not an official Volleyball World or FIVB service. It
 implements the published six-outcome model and calculates the transfer as:
 
 ```text
@@ -68,4 +69,4 @@ Jan Andrew R. Barte
 
 ## License
 
-Educational and personal use. Data sourced from FIVB.
+Educational and personal use. Ranking and match data are sourced from Volleyball World.

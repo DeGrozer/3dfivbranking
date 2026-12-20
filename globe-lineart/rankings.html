@@ -3,22 +3,21 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<meta name="description" content="Volleyball World national team rankings, points trends, and match results.">
+	<meta name="description" content="Volleyball World national team rankings, points, and match results.">
 	<title>Volleyball World Rankings</title>
 	<link rel="icon" href="https://fonts.gstatic.com/s/e/notoemoji/latest/1f3d0/emoji.svg" type="image/svg+xml">
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-	<link rel="stylesheet" href="css/rankings.css?v=20261218-2">
+	<link rel="stylesheet" href="css/rankings.css?v=20261220-11">
 </head>
 <body>
 	<main class="page-shell">
 		<header class="list-header">
 			<div>
-				<p class="eyebrow"><span class="volleyball-mark" aria-hidden="true"><i class="fa-solid fa-volleyball"></i></span> Volleyball World Ranking</p>
 				<h1 id="pageTitle">Senior National Team Rankings</h1>
-				<p id="asOfDate" class="as-of-line">Loading ranking date…</p>
+				<p id="asOfDate" class="as-of-line">Loading ranking snapshot…</p>
 			</div>
 			<a class="back-link" href="index.html" aria-label="Back to the rankings globe">
 				<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
@@ -36,6 +35,10 @@
 				<button id="menTab" class="gender-tab" type="button" role="tab" aria-selected="false">Men</button>
 			</div>
 			<div class="toolbar-right">
+				<a class="back-link comparison-link" href="ranking-comparison.html" aria-label="Open rank and points explorer">
+					<i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+					<span>Rank &amp; points explorer</span>
+				</a>
 				<label class="search-wrap" for="rankSearch">
 					<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
 					<input id="rankSearch" type="search" placeholder="Search country or code" autocomplete="off">
@@ -47,7 +50,7 @@
 			</div>
 		</section>
 
-		<section class="history-toolbar" aria-label="Ranking history timeframe">
+		<section class="history-toolbar" aria-label="Current national team rankings">
 			<div>
 				<h2>National Team Rankings</h2>
 				<p>Current standings and international match results.</p>
@@ -57,6 +60,12 @@
 		<div class="table-shell">
 			<table class="rankings-table">
 				<caption class="sr-only">National volleyball team rankings. Expand a country for recent fixtures and history.</caption>
+				<colgroup>
+					<col class="rank-column">
+					<col class="country-column">
+					<col class="points-column">
+					<col class="more-column">
+				</colgroup>
 				<thead>
 					<tr>
 						<th scope="col" class="numeric-cell">Rank</th>
@@ -70,12 +79,12 @@
 				</tbody>
 			</table>
 		</div>
-		<p class="history-disclaimer">Rank history is tracked from saved ranking snapshots; match point history comes from Volleyball World match records.</p>
 	</main>
 
 	<template id="kpiCardTemplate">
 		<article class="summary-card">
 			<p class="summary-label"></p>
+			<img class="summary-flag" alt="" hidden>
 			<strong class="summary-value"></strong>
 			<span class="summary-note"></span>
 		</article>
@@ -103,7 +112,7 @@
 			<td class="more-cell">
 				<button class="more-toggle" type="button" aria-expanded="false">
 					<span class="sr-only">Show country details</span>
-					<span class="more-chevron" aria-hidden="true">▾</span>
+					<i class="fa-solid fa-chevron-down more-chevron" aria-hidden="true"></i>
 				</button>
 			</td>
 		</tr>
@@ -119,30 +128,22 @@
 					</div>
 					<h4 class="panel-section-title">Last 5 fixtures</h4>
 					<div class="fixture-list" aria-label="Last five fixtures"></div>
-					<div class="history-controls">
-						<div>
-							<h4 class="panel-section-title">Historical rankings</h4>
-							<p class="history-range-label"></p>
-						</div>
-						<div class="timeframe-filters" role="group" aria-label="Chart timeframe">
-							<button type="button" data-range="1" aria-pressed="false">1Y</button>
-							<button type="button" data-range="2" aria-pressed="false">2Y</button>
-							<button type="button" data-range="3" aria-pressed="false">3Y</button>
-							<button type="button" data-range="4" aria-pressed="false">4Y</button>
-							<button type="button" data-range="5" aria-pressed="false">5Y</button>
-							<button type="button" data-range="all" aria-pressed="true">All Time</button>
-						</div>
-					</div>
 					<div class="history-chart-grid">
-						<section class="history-chart-card">
-							<h5>World ranking position</h5>
-							<div class="rank-chart"></div>
-						</section>
-						<section class="history-chart-card">
-							<h5>Ranking points</h5>
+						<section class="history-chart-card points-history-chart">
+							<h5>Ranking points after matches</h5>
+							<p class="chart-instructions">Hover, focus, or tap a point to see the match behind it.</p>
+							<div class="history-range-controls" role="group" aria-label="Filter match points by time range"></div>
 							<div class="points-chart"></div>
 						</section>
 					</div>
+					<section class="ranking-insights" aria-label="Recent ranking insights">
+						<div class="insights-heading">
+							<h5>Recent match insights</h5>
+							<p>Calculated from the last 10 recorded matches.</p>
+						</div>
+						<div class="insight-grid"></div>
+						<p class="insight-summary" aria-live="polite"></p>
+					</section>
 					<p class="history-tracking-note"></p>
 				</section>
 			</td>
@@ -163,7 +164,8 @@
 	</template>
 
 	<script src="config/api.js"></script>
-	<script src="js/ranking-fetcher.js"></script>
-	<script src="js/rankings-page.js"></script>
+	<script src="js/ranking-fetcher.js?v=20261220-5"></script>
+	<script src="js/ranking-analytics.js?v=20261220-1"></script>
+	<script src="js/rankings-page.js?v=20261220-8"></script>
 </body>
 </html>

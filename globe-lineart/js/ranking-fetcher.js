@@ -1,6 +1,6 @@
 /**
  * Ranking Fetcher Module
- * Fetches FIVB rankings through the same-origin server proxy
+ * Loads Volleyball World rankings and match records from configured snapshots.
  */
 const RankingFetcher = (function() {
 	
@@ -19,7 +19,7 @@ const RankingFetcher = (function() {
 	};
 	let rankingDates = { men: null, women: null };
 	const rankingHistoryCache = new Map();
-	const RANKINGS_STORAGE_KEY = 'volleyball-rankings-cache-v3';
+	const RANKINGS_STORAGE_KEY = 'volleyball-rankings-cache-v4';
 
 	function readStoredRankings(gender, maxAge) {
 		try {
@@ -90,7 +90,7 @@ const RankingFetcher = (function() {
 	};
 	
 	/**
-	 * Fetch current rankings from FIVB official API
+	 * Fetch current rankings from the configured snapshot source.
 	 * @async
 	 * @param {string} gender - 'men' or 'women'
 	 * @returns {Promise<Array>} Array of ranking objects
@@ -138,7 +138,7 @@ const RankingFetcher = (function() {
 			}
 			rankingDates[gender] = data.date || null;
 			
-			// Transform FIVB API data to our format
+			// Normalize the saved Volleyball World snapshot for the app.
 			const rankings = allTeams
 				.slice(0, requestedCount)
 				.map((team, index) => {
@@ -159,6 +159,7 @@ const RankingFetcher = (function() {
 						pointsProgression: [],
 						confederationName: team.confederationName || '',
 						confederationCode: team.confederationCode || '',
+						brandColor: team.brandColor || '',
 						trend: team.dayTrend ?? team.trend ?? 0,
 						previousRank: team.previousRank !== null && team.previousRank !== undefined && Number.isFinite(Number(team.previousRank))
 							? Number(team.previousRank)
@@ -416,6 +417,9 @@ const RankingFetcher = (function() {
 				teamCode: iocToIso2(r.federationCode) || getCountryCode(r.federationName),
 				teamCode3: String(r.federationCode || '').toUpperCase(),
 				flagUrl: r.flagUrl || '',
+				confederationName: r.confederationName || '',
+				confederationCode: String(r.confederationCode || '').toUpperCase(),
+				brandColor: r.brandColor || '',
 				wrs: r.points,
 				pointChange: r.pointChange,
 				pointsHistory: r.pointsHistory,

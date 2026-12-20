@@ -8,13 +8,13 @@
 	const calculatorLinkEl = document.getElementById('calculatorLink');
 	const kpiCardsEl = document.getElementById('kpiCards');
 	const historyCache = new Map();
+	const historyRangeCache = new Map();
 
 	let currentGender = 'women';
 	let currentTournament = '';
 	let currentRankings = [];
 	let openTeamCode = '';
 	let historyRequestId = 0;
-	let currentTimeframe = 'all';
 
 	function cloneTemplate(id) {
 		const template = document.getElementById(id);
@@ -41,13 +41,13 @@
 
 	function formatPoints(value) {
 		const points = Number(value);
-		return Number.isFinite(points) ? points.toFixed(2) : '—';
+		return Number.isFinite(points) ? points.toFixed(1) : '—';
 	}
 
 	function formatSigned(value) {
 		const amount = Number(value);
 		if (!Number.isFinite(amount)) return '—';
-		return `${amount > 0 ? '+' : ''}${amount.toFixed(2)}`;
+		return `${amount > 0 ? '+' : ''}${amount.toFixed(1)}`;
 	}
 
 	function teamCode(team) {
@@ -57,8 +57,8 @@
 	function updateAsOfDate() {
 		const date = RankingFetcher.getRankingDate(currentGender);
 		asOfEl.textContent = date
-			? `Official ranking date: ${formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })}`
-			: 'Official ranking date unavailable';
+			? `Ranking snapshot: ${formatDate(date, { year: 'numeric', month: 'long', day: 'numeric' })} · Source: Volleyball World`
+			: 'Ranking snapshot date unavailable · Source: Volleyball World';
 	}
 
 	function renderHeader() {
@@ -91,18 +91,6 @@
 		}
 	}
 
-	function filterByTimeframe(series, range = currentTimeframe) {
-		if (!Array.isArray(series) || range === 'all') return Array.isArray(series) ? series : [];
-		const years = Number(range);
-		if (!Number.isFinite(years)) return series;
-		const cutoff = new Date();
-		cutoff.setFullYear(cutoff.getFullYear() - years);
-		return series.filter(item => {
-			const date = new Date(item.date);
-			return !Number.isNaN(date.getTime()) && date >= cutoff;
-		});
-	}
-
 	function renderKpiCards(rankings) {
 		const cards = [];
 		if (rankings.length) {
@@ -110,9 +98,9 @@
 			cards.push({
 				key: 'top',
 				label: 'Top Ranked',
-				value: `${top.teamName} #${top.rank}`,
+				value: `${top.teamName} · ${top.rank}`,
 				note: `${formatPoints(top.wrs)} points`,
-				primary: true
+				team: top
 			});
 
 			const climber = rankings.filter(team => Number(team.rankChange) > 0)
@@ -121,8 +109,8 @@
 				key: 'climber',
 				label: 'Biggest Climber',
 				value: climber ? `${climber.teamName} +${climber.rankChange}` : 'No movement',
-				note: climber ? `Moved from #${climber.previousRank} to #${climber.rank}` : 'No upward changes this update',
-				state: climber ? 'delta-positive' : ''
+				note: climber ? `Moved from ${climber.previousRank} to ${climber.rank}` : 'No upward changes this update',
+				team: climber
 			});
 
 			const records = rankings.map(team => {
@@ -145,13 +133,13 @@
 			cards.push({
 				key: 'highest',
 				label: 'New Highest Rank',
-				value: record ? `${record.teamName} #${record.rank}` : (hasComparableHistory ? 'No new record' : 'Tracking starts now'),
+				value: record ? `${record.teamName} · ${record.rank}` : (hasComparableHistory ? 'No new record' : 'Tracking starts now'),
 				note: record
-					? `New tracked best; previous high #${record.previousBest}`
+					? `New tracked best; previous high ${record.previousBest}`
 					: (hasComparableHistory
 						? 'No team beat its saved best this update'
 						: `Rank records need two snapshots${historyStart ? `; tracking began ${formatDate(historyStart, { year: 'numeric', month: 'short' })}` : ''}`),
-				state: record ? 'delta-positive' : ''
+				team: record
 			});
 
 			const drop = rankings.filter(team => Number(team.rankChange) < 0)
@@ -160,8 +148,8 @@
 				key: 'drop',
 				label: 'Biggest Drop',
 				value: drop ? `${drop.teamName} ${drop.rankChange}` : 'No drops',
-				note: drop ? `Moved from #${drop.previousRank} to #${drop.rank}` : 'No downward changes this update',
-				state: drop ? 'delta-negative' : ''
+				note: drop ? `Moved from ${drop.previousRank} to ${drop.rank}` : 'No downward changes this update',
+				team: drop
 			});
 
 			const pointLoss = rankings.filter(team => Number(team.pointChange) < 0)
@@ -171,18 +159,22 @@
 				label: 'Most Points Lost',
 				value: pointLoss ? `${pointLoss.teamName} ${formatSigned(pointLoss.pointChange)}` : 'No losses',
 				note: pointLoss ? 'Largest points decrease this update' : 'No negative points changes this update',
-				state: pointLoss ? 'delta-negative' : ''
+				team: pointLoss
 			});
 		}
 
 		kpiCardsEl.replaceChildren();
 		cards.forEach(card => {
 			const element = cloneTemplate('kpiCardTemplate');
-			element.classList.toggle('summary-card-primary', !!card.primary);
+			const flag = element.querySelector('.summary-flag');
+			if (card.team?.flagUrl) {
+				flag.src = card.team.flagUrl;
+				flag.alt = `${card.team.teamName} flag`;
+				flag.hidden = false;
+			}
 			element.querySelector('.summary-label').textContent = card.label;
 			const value = element.querySelector('.summary-value');
 			value.textContent = card.value;
-			if (card.state) value.classList.add(card.state);
 			element.querySelector('.summary-note').textContent = card.note;
 			kpiCardsEl.append(element);
 		});
@@ -233,7 +225,7 @@
 		const row = cloneTemplate('rankingRowTemplate');
 		const code = teamCode(team);
 		const panelId = `details-${code || 'country'}`;
-		row.querySelector('.rank-value').textContent = `#${team.rank}`;
+		row.querySelector('.rank-value').textContent = team.rank;
 		renderRankMovement(team, row.querySelector('.movement'));
 		renderCountry(team, row);
 
@@ -254,7 +246,6 @@
 		moreButton.querySelector('.sr-only').textContent = expanded ? `Hide ${team.teamName} details` : `Show ${team.teamName} details`;
 		moreButton.addEventListener('click', () => {
 			openTeamCode = expanded ? '' : code;
-			currentTimeframe = 'all';
 			historyRequestId++;
 			renderRows();
 		});
@@ -294,41 +285,64 @@
 		return element;
 	}
 
+	function smoothLinePath(coordinates) {
+		if (!coordinates.length) return '';
+		let path = `M ${coordinates[0].x.toFixed(2)} ${coordinates[0].y.toFixed(2)}`;
+		for (let index = 0; index < coordinates.length - 1; index++) {
+			const previous = coordinates[Math.max(0, index - 1)];
+			const start = coordinates[index];
+			const end = coordinates[index + 1];
+			const next = coordinates[Math.min(coordinates.length - 1, index + 2)];
+			const controlOne = {
+				x: start.x + (end.x - previous.x) / 6,
+				y: start.y + (end.y - previous.y) / 6
+			};
+			const controlTwo = {
+				x: end.x - (next.x - start.x) / 6,
+				y: end.y - (next.y - start.y) / 6
+			};
+			path += ` C ${controlOne.x.toFixed(2)} ${controlOne.y.toFixed(2)}, ${controlTwo.x.toFixed(2)} ${controlTwo.y.toFixed(2)}, ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+		}
+		return path;
+	}
+
 	function renderHistoryChart(container, series, options = {}) {
 		container.replaceChildren();
-		const filtered = filterByTimeframe(series, options.range || currentTimeframe)
-			.filter(point => Number.isFinite(Number(point.value)))
+		const samples = (Array.isArray(series) ? series : [])
+			.filter(point => Number.isFinite(Number(point.value)) && Number.isFinite(new Date(point.date).getTime()))
 			.sort((a, b) => new Date(a.date) - new Date(b.date));
-		if (!filtered.length) {
+		if (!samples.length) {
 			const empty = document.createElement('p');
 			empty.className = 'chart-empty';
-			empty.textContent = options.emptyText || 'No history is available for this timeframe.';
+			empty.textContent = options.emptyText || 'No match point history is available.';
 			container.append(empty);
 			return;
 		}
 
-		const samples = filtered.length > 100
-			? Array.from({ length: 100 }, (_, index) => filtered[Math.round(index * (filtered.length - 1) / 99)])
-			: filtered;
-		const width = 720;
-		const height = 172;
-		const pad = { top: 14, right: 12, bottom: 23, left: 12 };
+		const width = 1200;
+		const height = 340;
+		const pad = { top: 20, right: 24, bottom: 42, left: 58 };
 		const plotWidth = width - pad.left - pad.right;
 		const plotHeight = height - pad.top - pad.bottom;
 		const values = samples.map(point => Number(point.value));
 		let minimum = Math.min(...values);
 		let maximum = Math.max(...values);
+		const valuePadding = Math.max((maximum - minimum) * 0.08, 0.5);
+		minimum -= valuePadding;
+		maximum += valuePadding;
 		if (minimum === maximum) {
 			minimum -= 1;
 			maximum += 1;
 		}
+		const firstTime = new Date(samples[0].date).getTime();
+		const lastTime = new Date(samples[samples.length - 1].date).getTime();
 		const coordinates = samples.map((point, index) => {
 			const ratio = (Number(point.value) - minimum) / (maximum - minimum);
 			return {
-				x: samples.length === 1 ? width / 2 : pad.left + index / (samples.length - 1) * plotWidth,
-				y: options.invert
-					? pad.top + ratio * plotHeight
-					: pad.top + (1 - ratio) * plotHeight,
+				x: samples.length === 1 || firstTime === lastTime
+					? width / 2
+					: pad.left + (new Date(point.date).getTime() - firstTime) / (lastTime - firstTime) * plotWidth,
+				y: pad.top + (1 - ratio) * plotHeight,
 				point
 			};
 		});
@@ -338,13 +352,48 @@
 		const svg = createSvgElement('svg', {
 			class: 'history-chart',
 			viewBox: `0 0 ${width} ${height}`,
-			role: 'img',
+			role: 'group',
 			'aria-label': options.label || 'Volleyball ranking history'
 		});
+		const chartColor = /^#[0-9a-f]{6}$/i.test(options.color || '') ? options.color : '#005fa9';
+		svg.style.setProperty('--chart-color', chartColor);
+		const tickCount = Math.min(5, Math.max(2, Math.ceil(maximum - minimum) + 1));
+		const linePath = smoothLinePath(coordinates);
 		if (coordinates.length > 1) {
-			const line = createSvgElement('polyline', {
+			const first = coordinates[0];
+			const last = coordinates[coordinates.length - 1];
+			const area = createSvgElement('path', {
+				class: 'chart-area',
+				d: `${linePath} L ${last.x.toFixed(2)} ${(height - pad.bottom).toFixed(2)} L ${first.x.toFixed(2)} ${(height - pad.bottom).toFixed(2)} Z`,
+				fill: chartColor
+			});
+			svg.append(area);
+		}
+
+		for (let index = 0; index < tickCount; index++) {
+			const ratio = tickCount === 1 ? 0 : index / (tickCount - 1);
+			const y = pad.top + ratio * plotHeight;
+			const value = maximum - ratio * (maximum - minimum);
+			svg.append(createSvgElement('line', {
+				class: 'chart-grid-line',
+				x1: pad.left,
+				x2: width - pad.right,
+				y1: y,
+				y2: y
+			}));
+			const axisLabel = createSvgElement('text', {
+				class: 'chart-axis-label chart-y-label',
+				x: pad.left - 10,
+				y: y + 3,
+				'text-anchor': 'end'
+			});
+			axisLabel.textContent = value.toFixed(1);
+			svg.append(axisLabel);
+		}
+		if (coordinates.length > 1) {
+			const line = createSvgElement('path', {
 				class: 'chart-line',
-				points: coordinates.map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ')
+				d: linePath
 			});
 			svg.append(line);
 		}
@@ -352,55 +401,95 @@
 		const tooltip = document.createElement('div');
 		tooltip.className = 'chart-tooltip';
 		tooltip.hidden = true;
-		coordinates.forEach(({ x, y, point }, index) => {
-			const valueLabel = options.invert ? `Rank #${point.value}` : `${formatPoints(point.value)} points`;
-			const tooltipText = `${formatDate(point.date, { year: 'numeric', month: 'short', day: 'numeric' })} · ${valueLabel}`;
-			const node = createSvgElement('circle', {
-				class: 'chart-node',
-				cx: x.toFixed(1),
-				cy: y.toFixed(1),
-				r: 4,
+		tooltip.style.whiteSpace = 'pre-line';
+		const interactivePoints = [];
+		let activeNode = null;
+		const hideTooltip = () => {
+			tooltip.hidden = true;
+			activeNode?.classList.remove('is-active');
+			activeNode = null;
+		};
+		coordinates.forEach(({ x, y, point }) => {
+			const pointChange = Number(point.increment);
+			const tooltipLines = [
+				formatDate(point.date, { year: 'numeric', month: 'short', day: 'numeric' }),
+				`${formatPoints(point.value)} ranking points · ${formatSigned(pointChange)} pts`
+			];
+			if (point.opponent) {
+				const result = point.result === 'W' ? 'Win' : (point.result === 'L' ? 'Loss' : 'Match');
+				tooltipLines.push(`${result} vs ${point.opponent}${point.score ? ` · ${point.score}` : ''}`);
+			}
+			if (point.event) tooltipLines.push(point.event);
+			const tooltipText = tooltipLines.join('\n');
+			const node = createSvgElement('g', {
+				class: 'chart-point',
 				tabindex: 0,
 				role: 'button',
-				'aria-label': tooltipText,
-				'data-point-index': index
+				'aria-label': tooltipLines.join('; ')
 			});
-			const title = createSvgElement('title');
-			title.textContent = tooltipText;
-			node.append(title);
+			const visibleNode = createSvgElement('circle', {
+				class: 'chart-node',
+				cx: x.toFixed(2),
+				cy: y.toFixed(2),
+				r: 2.5
+			});
+			const hitTarget = createSvgElement('circle', {
+				class: 'chart-hit-target',
+				cx: x.toFixed(2),
+				cy: y.toFixed(2),
+				r: 8
+			});
+			node.append(visibleNode, hitTarget);
 			const showTooltip = () => {
+				if (activeNode !== node) {
+					activeNode?.classList.remove('is-active');
+					node.classList.add('is-active');
+					activeNode = node;
+				}
 				tooltip.textContent = tooltipText;
 				tooltip.hidden = false;
-				tooltip.style.left = `${Math.max(0, x / width * wrapper.clientWidth)}px`;
-				tooltip.style.top = `${Math.max(0, y / height * wrapper.clientHeight - 28)}px`;
+				const left = x / width * wrapper.clientWidth;
+				const top = y / height * wrapper.clientHeight - tooltip.offsetHeight - 12;
+				tooltip.style.left = `${Math.max(0, Math.min(left, wrapper.clientWidth - tooltip.offsetWidth))}px`;
+				tooltip.style.top = `${Math.max(0, Math.min(top, wrapper.clientHeight - tooltip.offsetHeight))}px`;
 			};
-			node.addEventListener('pointerenter', showTooltip);
 			node.addEventListener('focus', showTooltip);
 			node.addEventListener('click', showTooltip);
-			node.addEventListener('pointerleave', () => { tooltip.hidden = true; });
-			node.addEventListener('blur', () => { tooltip.hidden = true; });
+			node.addEventListener('blur', hideTooltip);
+			interactivePoints.push({ x, y, showTooltip });
 			svg.append(node);
 		});
+		svg.addEventListener('pointermove', event => {
+			const pointer = svg.createSVGPoint();
+			pointer.x = event.clientX;
+			pointer.y = event.clientY;
+			const chartPoint = pointer.matrixTransform(svg.getScreenCTM().inverse());
+			let nearest = null;
+			let nearestDistance = Infinity;
+			interactivePoints.forEach(point => {
+				const distance = (point.x - chartPoint.x) ** 2 + (point.y - chartPoint.y) ** 2;
+				if (distance < nearestDistance) {
+					nearest = point;
+					nearestDistance = distance;
+				}
+			});
+			if (nearest && nearestDistance <= 12 ** 2) nearest.showTooltip();
+			else hideTooltip();
+		});
+		svg.addEventListener('pointerleave', hideTooltip);
 
-		const firstLabel = createSvgElement('text', { class: 'chart-axis-label', x: pad.left, y: height - 4 });
+		const firstLabel = createSvgElement('text', { class: 'chart-axis-label', x: pad.left, y: height - 8 });
 		firstLabel.textContent = formatDate(samples[0].date, { year: 'numeric', month: 'short' });
 		const lastLabel = createSvgElement('text', {
 			class: 'chart-axis-label',
 			x: width - pad.right,
-			y: height - 4,
+			y: height - 8,
 			'text-anchor': 'end'
 		});
 		lastLabel.textContent = formatDate(samples[samples.length - 1].date, { year: 'numeric', month: 'short' });
 		svg.append(firstLabel, lastLabel);
 		wrapper.append(svg, tooltip);
 		container.append(wrapper);
-
-		if (filtered.length === 1) {
-			const note = document.createElement('p');
-			note.className = 'history-tracking-note';
-			note.textContent = 'One saved point so far; more history appears as rankings update.';
-			container.append(note);
-		}
 	}
 
 	function renderExpandedRow(team) {
@@ -409,26 +498,11 @@
 		const code = teamCode(team);
 		row.querySelector('.expanded-country-title').textContent = `${team.teamName} — recent results and history`;
 		row.querySelector('.expanded-state').textContent = 'Loading team history...';
-		row.querySelector('.history-range-label').textContent = 'Showing all available history';
 		row.querySelector('.fixture-list').innerHTML = '<div class="fixture-empty">Loading fixtures...</div>';
-		row.querySelector('.rank-chart').innerHTML = '<p class="chart-empty">Loading rank history...</p>';
-		row.querySelector('.points-chart').innerHTML = '<p class="chart-empty">Loading point history...</p>';
+		row.querySelector('.points-chart').innerHTML = '<p class="chart-empty">Loading ranking point history...</p>';
+		row.querySelector('.insight-grid').innerHTML = '<p class="chart-empty">Calculating recent match insights...</p>';
+		row.querySelector('.insight-summary').textContent = '';
 		row.querySelector('.history-tracking-note').textContent = '';
-		row.querySelectorAll('.timeframe-filters button').forEach(button => {
-			const active = button.dataset.range === currentTimeframe;
-			button.setAttribute('aria-pressed', String(active));
-			button.addEventListener('click', () => {
-				currentTimeframe = button.dataset.range;
-				row.querySelectorAll('.timeframe-filters button').forEach(filter => {
-					filter.setAttribute('aria-pressed', String(filter === button));
-				});
-				row.querySelector('.history-range-label').textContent = currentTimeframe === 'all'
-					? 'Showing all available history'
-					: `Showing the last ${currentTimeframe} year${currentTimeframe === '1' ? '' : 's'}`;
-				const history = historyCache.get(`${currentGender}:${code}`);
-				if (history) renderHistoryCharts(row, team, history);
-			});
-		});
 		panel.id = `details-${code || 'country'}`;
 		panel.dataset.teamCode = code;
 		return row;
@@ -451,29 +525,134 @@
 		};
 	}
 
-	function renderHistoryCharts(row, team, history) {
-		const rankSeries = Array.isArray(team.rankHistory)
-			? team.rankHistory.map(point => ({ date: point.date, value: Number(point.rank) }))
-			: [];
-		const pointSeries = history.matches
-			.map(match => ({ date: match.date, value: match.points }))
-			.filter(point => Number.isFinite(point.value));
+	function formatInsightMatch(match) {
+		if (!match) return 'No qualifying match in this sample';
+		const opponent = match.opponent ? `vs ${match.opponent}` : 'Match';
+		return `${opponent} · ${formatDate(match.date, { year: 'numeric', month: 'short', day: 'numeric' })}`;
+	}
 
-		renderHistoryChart(row.querySelector('.rank-chart'), rankSeries, {
-			invert: true,
-			label: `${team.teamName} historical rank`,
-			emptyText: 'No saved rank snapshots yet.'
+	function renderRankingInsights(row, matches) {
+		const insight = RankingAnalytics.summarize(matches, 10);
+		const cards = [
+			{
+				label: 'Recent form',
+				value: insight.sampleSize ? `${insight.wins}W–${insight.losses}L` : '—',
+				note: `Last ${insight.sampleSize} recorded matches`
+			},
+			{
+				label: 'Net point change',
+				value: insight.sampleSize ? `${formatSigned(insight.pointChange)} pts` : '—',
+				note: 'Combined match-point changes',
+				className: insight.pointChange > 0 ? 'delta-positive' : (insight.pointChange < 0 ? 'delta-negative' : '')
+			},
+			{
+				label: 'Best points gain',
+				value: insight.bestGain ? `${formatSigned(insight.bestGain.increment)} pts` : '—',
+				note: formatInsightMatch(insight.bestGain),
+				className: insight.bestGain ? 'delta-positive' : ''
+			},
+			{
+				label: 'Largest points loss',
+				value: insight.largestLoss ? `${formatSigned(insight.largestLoss.increment)} pts` : '—',
+				note: formatInsightMatch(insight.largestLoss),
+				className: insight.largestLoss ? 'delta-negative' : ''
+			}
+		];
+		const grid = row.querySelector('.insight-grid');
+		grid.replaceChildren();
+		cards.forEach(item => {
+			const card = document.createElement('article');
+			card.className = 'insight-card';
+			const label = document.createElement('p');
+			label.className = 'insight-label';
+			label.textContent = item.label;
+			const value = document.createElement('strong');
+			value.className = 'insight-value';
+			if (item.className) value.classList.add(item.className);
+			value.textContent = item.value;
+			const note = document.createElement('span');
+			note.className = 'insight-note';
+			note.textContent = item.note;
+			card.append(label, value, note);
+			grid.append(card);
 		});
-		renderHistoryChart(row.querySelector('.points-chart'), pointSeries, {
-			label: `${team.teamName} historical ranking points`,
-			emptyText: 'No match point history available.'
+		row.querySelector('.insight-summary').textContent = insight.summary;
+	}
+
+	function getMatchYear(date) {
+		return String(date || '').match(/^(\d{4})/)?.[1] || '';
+	}
+
+	function renderHistoryRangeControls(row, team, history, pointsSeries) {
+		const cacheKey = `${currentGender}:${teamCode(team)}`;
+		const yearCounts = new Map();
+		pointsSeries.forEach(point => {
+			const year = getMatchYear(point.date);
+			if (year) yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
+		});
+		const years = [...yearCounts.keys()].sort((a, b) => Number(b) - Number(a));
+		const rememberedRange = historyRangeCache.get(cacheKey);
+		const activeRange = rememberedRange === 'all' || years.includes(rememberedRange)
+			? rememberedRange
+			: (years[0] || 'all');
+		historyRangeCache.set(cacheKey, activeRange);
+
+		const controls = row.querySelector('.history-range-controls');
+		controls.replaceChildren();
+		const ranges = [
+			{ value: 'all', label: 'All Time', count: pointsSeries.length },
+			...years.map(year => ({ value: year, label: year, count: yearCounts.get(year) }))
+		];
+		ranges.forEach(range => {
+			const button = document.createElement('button');
+			button.className = 'history-range-button';
+			button.type = 'button';
+			button.dataset.range = range.value;
+			button.setAttribute('aria-pressed', String(range.value === activeRange));
+			button.setAttribute('aria-label', range.value === 'all'
+				? `Show all ${range.count} recorded matches`
+				: `Show ${range.count} matches from ${range.label}`);
+			const label = document.createElement('span');
+			label.textContent = range.label;
+			const count = document.createElement('small');
+			count.textContent = String(range.count);
+			button.append(label, count);
+			button.addEventListener('click', () => {
+				historyRangeCache.set(cacheKey, range.value);
+				renderHistoryCharts(row, team, history);
+				row.querySelector(`[data-range="${range.value}"]`)?.focus();
+			});
+			controls.append(button);
+		});
+
+		const visibleSeries = activeRange === 'all'
+			? pointsSeries
+			: pointsSeries.filter(point => getMatchYear(point.date) === activeRange);
+		return { activeRange, visibleSeries };
+	}
+
+	function renderHistoryCharts(row, team, history) {
+		const pointsSeries = history.matches
+			.map(match => ({ ...match, value: Number(match.points) }))
+			.filter(point => Number.isFinite(point.value) && Number.isFinite(new Date(point.date).getTime()));
+		const { activeRange, visibleSeries } = renderHistoryRangeControls(row, team, history, pointsSeries);
+
+		renderHistoryChart(row.querySelector('.points-chart'), visibleSeries, {
+			label: `${team.teamName} ranking points after matches${activeRange === 'all' ? '' : ` in ${activeRange}`}`,
+			color: team.brandColor,
+			emptyText: 'No match point history is available.'
 		});
 
 		const note = row.querySelector('.history-tracking-note');
-		const startDate = team.rankHistory?.[0]?.date;
-		note.textContent = rankSeries.length > 1
-			? `Rank snapshots tracked since ${formatDate(startDate, { year: 'numeric', month: 'short', day: 'numeric' })}.`
-			: `Historical rank data starts with saved snapshots${startDate ? ` from ${formatDate(startDate, { year: 'numeric', month: 'short', day: 'numeric' })}` : ''}; it is not supplied as a full archive by Volleyball World.`;
+		const matchDates = visibleSeries
+			.map(match => new Date(match.date).getTime())
+			.filter(Number.isFinite)
+			.sort((a, b) => a - b);
+		const matchRange = matchDates.length
+			? `Showing ${visibleSeries.length} matches${activeRange === 'all' ? ` · ${formatDate(matchDates[0], { year: 'numeric', month: 'short' })}–${formatDate(matchDates[matchDates.length - 1], { year: 'numeric', month: 'short' })}` : ` in ${activeRange}`}. Hover a node to inspect its opponent, score, competition, and points change.`
+			: 'No dated match points are available.';
+		note.textContent = matchRange;
+		renderRankingInsights(row, history.matches);
 	}
 
 	function renderFixtures(row, matches) {
